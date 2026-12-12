@@ -1,0 +1,61 @@
+{
+ "chap_03": [
+  {
+   "mot": "attention",
+   "n": 1,
+   "texte": "Watch out!",
+   "foule": "adultes",
+   "nb": 6,
+   "gain": 1.0
+  }
+ ],
+ "chap_07": [
+  {
+   "mot": "attention",
+   "n": 1,
+   "texte": "Watch out!",
+   "foule": "adultes",
+   "nb": 6,
+   "gain": 0.7
+  }
+ ],
+ "chap_08": [
+  {
+   "mot": "bazooka",
+   "n": 1,
+   "texte": "The Bazooka! The chili! The duck!",
+   "foule": "enfants",
+   "nb": 7,
+   "gain": 0.9
+  }
+ ],
+ "chap_09": [
+  {
+   "mot": "bazooka",
+   "n": 1,
+   "texte": "Bazookaaa!",
+   "foule": "adultes",
+   "nb": 8,
+   "gain": 0.8,
+   "decal": 0.4
+  },
+  {
+   "mot": "lève",
+   "n": 1,
+   "texte": "Bravo! Bravo! Bravo!",
+   "foule": "adultes",
+   "nb": 8,
+   "gain": 0.9,
+   "decal": 0.3
+  },
+  {
+   "mot": "lève",
+   "n": 1,
+   "texte": "Bravo! Yeah!",
+   "foule": "enfants",
+   "nb": 5,
+   "gain": 0.7,
+   "decal": 0.9
+  }
+ ]
+}

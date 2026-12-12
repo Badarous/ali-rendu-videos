@@ -1,0 +1,109 @@
+# Rendu des versions ANGLAISES des épisodes longs (chaîne anglaise d'Ali), sur les machines de GitHub.
+# Voix anglaises (voix.mp3 + mots.json) et scènes (en.py) déjà faites sur le PC et envoyées avec la branche.
+# Un chapitre par machine, puis un episode.mp4 par épisode. Ne publie rien : fichiers à télécharger dans Actions (7 jours).
+name: Rendu episodes anglais
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/episodes-en.yml', 'videos_blocs/long_01_talent_cache_en/**', 'videos_blocs/long_02_chassee_en/**', 'videos_blocs/moteur/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: episodes-en
+  cancel-in-progress: true
+jobs:
+  chapitre:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { ep: long_01_talent_cache_en, n: '01' }
+          - { ep: long_01_talent_cache_en, n: '02' }
+          - { ep: long_01_talent_cache_en, n: '03' }
+          - { ep: long_01_talent_cache_en, n: '04' }
+          - { ep: long_01_talent_cache_en, n: '05' }
+          - { ep: long_01_talent_cache_en, n: '06' }
+          - { ep: long_01_talent_cache_en, n: '07' }
+          - { ep: long_01_talent_cache_en, n: '08' }
+          - { ep: long_01_talent_cache_en, n: '09' }
+          - { ep: long_01_talent_cache_en, n: '10' }
+          - { ep: long_02_chassee_en, n: '01', mus: mystere }
+          - { ep: long_02_chassee_en, n: '02', mus: mystere }
+          - { ep: long_02_chassee_en, n: '03', mus: mystere }
+          - { ep: long_02_chassee_en, n: '04', mus: mystere }
+          - { ep: long_02_chassee_en, n: '05', mus: mystere }
+          - { ep: long_02_chassee_en, n: '06', mus: mystere }
+          - { ep: long_02_chassee_en, n: '07', mus: mystere }
+          - { ep: long_02_chassee_en, n: '08', mus: mystere }
+          - { ep: long_02_chassee_en, n: '09', mus: mystere }
+          - { ep: long_02_chassee_en, n: '10', mus: mystere }
+          - { ep: long_02_chassee_en, n: '11', mus: mystere }
+          - { ep: long_02_chassee_en, n: '12', mus: mystere }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            videos_blocs/moteur
+            videos_blocs/${{ matrix.ep }}
+            skills/videos-blocs/moteur/fonts
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - name: Outils
+        working-directory: videos_blocs/moteur
+        run: |
+          pip install -q edge-tts imageio-ffmpeg numpy
+          npm init -y > /dev/null
+          npm i -s three@0.170.0 playwright@1.49.1
+          npx playwright install --with-deps chromium
+          mkdir -p fonts && cp ../../skills/videos-blocs/moteur/fonts/*.ttf fonts/
+      - name: Musique
+        if: matrix.mus
+        working-directory: videos_blocs
+        run: |
+          D=${{ matrix.ep }}/chapitres/chap_${{ matrix.n }}
+          python moteur/musique.py $D $(python -c "import json;print(int(json.load(open('$D/mots.json',encoding='utf-8'))[-1]['b'])+4)") ${{ matrix.mus }}
+      - name: Images d'essai
+        working-directory: videos_blocs
+        run: node moteur/render_long.mjs ${{ matrix.ep }}/chapitres/chap_${{ matrix.n }} --stills 4,12,20
+      - name: Video du chapitre
+        working-directory: videos_blocs
+        run: node moteur/render_long.mjs ${{ matrix.ep }}/chapitres/chap_${{ matrix.n }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.ep }}_chap_${{ matrix.n }}
+          path: |
+            videos_blocs/${{ matrix.ep }}/chapitres/chap_${{ matrix.n }}/video.mp4
+            videos_blocs/${{ matrix.ep }}/chapitres/chap_${{ matrix.n }}/frames/
+          retention-days: 7
+  assemblage:
+    needs: chapitre
+    if: always()
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        ep: [long_01_talent_cache_en, long_02_chassee_en]
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: videos_blocs/moteur }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: ffmpeg
+        run: pip install -q imageio-ffmpeg
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ matrix.ep }}_chap_*
+          path: dl
+      - name: Assemblage
+        run: |
+          for d in dl/*; do n=${d##*_chap_}; mkdir -p videos_blocs/${{ matrix.ep }}/chapitres/chap_$n; cp -r $d/* videos_blocs/${{ matrix.ep }}/chapitres/chap_$n/; done
+          cd videos_blocs && node moteur/render_long.mjs --assemble ${{ matrix.ep }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.ep }}_episode
+          path: videos_blocs/${{ matrix.ep }}/episode.mp4
+          retention-days: 7

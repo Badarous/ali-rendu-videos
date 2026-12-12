@@ -1,0 +1,210 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<script type="importmap">{"imports":{"three":"/moteur/node_modules/three/build/three.module.js"}}</script>
+</head><body>
+<script type="module">
+// FICHIER FABRIQUÉ par en.py
+import { ENSEIGNES as __ENS } from '/moteur/blocs.js';
+__ENS.splice(0, __ENS.length, 'AWA SHOP', 'PHARMACY', 'HAIR SALON', 'PHONES', 'BAKERY', 'RESTAURANT', 'TAILOR', 'GROCERY', 'CAFE', 'GARAGE', 'BANK', 'HOTEL');
+// Épisode long n°2 « Chassée le jour de l'enterrement » (drame histoire vraie, 16:9) : décors, persos et outils communs.
+// Recopié en tête de chaque chapitre par construire.py. Lieux éloignés les uns des autres : un lieu = un coin de la carte.
+import { THREE, scene, cam, camLight, look, box, cyl, sph, mat, sky, ground, perso, rest, walk, walkPath, faceTo, house, lamp, stall, tree, path, well,
+  alive, decor, sky_clouds, cloudsAt, cues, run, ss, clamp01, lerp, V, setSeed, noiseTex, texCanvas, chat } from '/moteur/blocs.js';
+setSeed(91);
+const mots = await (await fetch('mots.json')).json();
+// version anglaise : mots_fr.json (le français) sert à retrouver les mots-repères des scènes
+const motsFr = await fetch('mots_fr.json').then(r => r.ok ? r.json() : null, () => null);
+const c = motsFr ? cues(motsFr, mots) : cues(mots);
+const k01 = (t, a, b) => clamp01((t - a) / (b - a));
+const DUREE = mots.at(-1).b;
+
+// ---------- sol, ciel ----------
+const sol = ground([], 0xffffff); sol.material.map = noiseTex(0xc9a978, 14); sol.material.map.repeat.set(.5, .5); sol.material.needsUpdate = true;
+sky_clouds(7);
+const lum = (x, y, z, coul = 0xffd9a0, d = 12) => { const l = new THREE.PointLight(coul, 0, d); l.position.set(x, y, z); scene.add(l); return l; };
+// pièce sans mur de face (la caméra est devant, côté +z)
+function piece(P, w, d, mur = 0xe9d3a8, solP = 0xa07850, h = 3.2) {
+  box(w, .1, d, mat(solP), P.x, .05, P.z); box(w, h, .2, mat(mur), P.x, h / 2, P.z - d / 2); box(.2, h, d, mat(mur), P.x - w / 2, h / 2, P.z); box(.2, h, d, mat(mur), P.x + w / 2, h / 2, P.z);
+  box(w + .4, .2, d, mat(0x6b4a2b), P.x, h, P.z);   // plafond (visible en contre-plongée)
+}
+function cadre(tex, x, y, z, w = .5, h = .64) { const b = mat(0x3a2410);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, .05), [b, b, b, b, mat(0xffffff, { map: tex }), b]); m.position.set(x, y, z); scene.add(m); return m; }
+const portrait = (peau, habit, cheveux = '#111', fond = '#c9b48a') => texCanvas(120, 150, g => { g.fillStyle = '#f2e6c8'; g.fillRect(0, 0, 120, 150); g.fillStyle = fond; g.fillRect(10, 10, 100, 130);
+  g.fillStyle = peau; g.fillRect(35, 30, 50, 50); g.fillStyle = cheveux; g.fillRect(35, 24, 50, 12); g.fillStyle = '#fff'; g.fillRect(44, 46, 10, 10); g.fillRect(66, 46, 10, 10);
+  g.fillStyle = '#111'; g.fillRect(48, 49, 5, 6); g.fillRect(70, 49, 5, 6); g.fillRect(52, 67, 16, 4); g.fillStyle = habit; g.fillRect(25, 82, 70, 58); }, false);
+const photoPere = portrait('#5a3520', '#2e86c1'), photoMere = portrait('#6b4024', '#e84393'), photoMama = portrait('#5e3a22', '#d35400', '#9a9a9a'), photoFanta = portrait('#6b4024', '#f1c40f');
+
+// ---------- le quartier du père : maison (porte vers +z), voisins, puits ----------
+const MAISON = V(0, 0, 0);
+house(0, -1.5, 0, 10, { w: 5, h: 3.2, color: 0xd9b48a }); house(-7, -1, -7, 10, { w: 3.6 }); house(7, -1.2, 7, 10, { w: 3.4 }); house(-13, -1, -13, 10, { w: 3.4 }); house(13, -1.4, 13, 10, { w: 4 });
+const porte = box(1.1, 2.1, .12, mat(0x5a3a22), 0, 1.05, .05);
+const fenLum = box(1.4, .9, .06, mat(0xffd27a, { emissive: 0xffb040, emissiveIntensity: .8 }), 1.7, 1.9, .06);
+well(4.5, 5, 3); tree(-4, 5, 1); tree(9, 6, .9);
+// ---------- l'atelier du tailleur (intérieur) ----------
+const ATL = V(-40, 0, 30); piece(ATL, 7, 5, 0xe8d0a0);
+box(1.6, .8, .8, mat(0x7a5230), ATL.x - .8, .4, ATL.z - 1.2);                                                   // la table
+const machine = new THREE.Group(); machine.position.set(ATL.x - .8, .8, ATL.z - 1.2); scene.add(machine);
+box(.7, .28, .22, mat(0x141414), 0, .16, 0, machine); box(.18, .42, .22, mat(0x141414), .3, .3, 0, machine); box(.6, .14, .22, mat(0x141414), 0, .5, 0, machine);
+box(.28, .03, .23, mat(0xc9a227), -.05, .2, .001, machine);                                                     // lettres dorées
+const roue = cyl(.12, .05, mat(0x333333), .42, .38, 0, machine); roue.rotation.z = Math.PI / 2;
+const aiguille = box(.02, .12, .02, mat(0xcccccc), -.25, .38, 0, machine);
+for (let i = 0; i < 5; i++) { const r = cyl(.14, 1.2, mat([0xe74c3c, 0x2e86c1, 0xf1c40f, 0x27ae60, 0x8e44ad][i]), ATL.x + 1.6 + i * .32, .6, ATL.z - 2.1); }   // rouleaux de tissu
+cadre(photoMere, ATL.x - 2.3, 2, ATL.z - 2.37); const lumAtl = lum(ATL.x, 2.8, ATL.z + 1.2);
+// ---------- la chambre (du père, puis de Mama Ngoné : même pièce, autres objets) ----------
+const CH = V(-40, 0, 50); piece(CH, 6, 5, 0xdcc6a0);
+box(1.3, .45, 2.4, mat(0x8a6a44), CH.x, .22, CH.z - 1.2); box(1.2, .12, 2.3, mat(0xf2e6d0), CH.x, .5, CH.z - 1.2); box(.8, .14, .45, mat(0xffffff), CH.x, .62, CH.z - .25);   // lit : tête côté +z (vers la caméra)
+const etagere = box(1.2, .06, .3, mat(0x6b4a2b), CH.x + 1.8, 1.6, CH.z - 2.3); const cadreFanta = cadre(photoFanta, CH.x + 1.8, 1.95, CH.z - 2.3, .4, .5);
+const lumCh = lum(CH.x, 2.6, CH.z + 1, 0xffc890, 10);
+// ---------- le cimetière ----------
+const CIM = V(-26, 0, -8);
+for (let i = 0; i < 12; i++) { const x = CIM.x - 6 + (i % 6) * 2.4, z = CIM.z - 4 + Math.floor(i / 6) * 3; box(.9, .45, 1.8, mat(0xb9b0a0), x, .22, z); box(.7, .9, .15, mat(0xa59c8c), x, .45, z - .9); }
+box(1.2, .05, 2.2, mat(0x3a2a1a), CIM.x, .03, CIM.z + 3.5); tree(CIM.x - 8, CIM.z + 4, 1.2); tree(CIM.x + 7, CIM.z - 5, 1.1);
+// ---------- la rue de nuit et le marché ----------
+const MAR = V(32, 0, 6);
+for (let i = 0; i < 6; i++) lamp(6 + i * 4.8, 8.5);
+path(V(0, 0, 6), V(MAR.x, 0, 6), 2.4);
+[[0, 0xd94f3d], [3, 0x2e86c1], [-3, 0x27ae60], [6, 0xe67e22], [-6, 0x8e44ad]].forEach(([dx, col]) => stall(MAR.x + dx, MAR.z - 3, 0, col));
+const baches = [-6, -3, 0, 3, 6].map(dx => box(2.3, .06, 1.1, mat(0x4a5a6a), MAR.x + dx, .97, MAR.z - 3));          // bâches de nuit
+for (let i = 0; i < 6; i++) box(.6, .5, .4, mat(0x9a7a4a), MAR.x - .7 + (i % 3) * .5, .25, MAR.z - 3.4 + Math.floor(i / 3) * .45);
+const MN = V(MAR.x + 9, 0, MAR.z - 1);                                                                            // le coin de Mama Ngoné
+cyl(.45, .5, mat(0x2b2b2b), MN.x, .25, MN.z); cyl(.42, .02, mat(0xc98a2a), MN.x, .5, MN.z);
+const feu = box(.5, .15, .5, mat(0xff7a1a, { emissive: 0xff5a00, emissiveIntensity: 1.5 }), MN.x, .08, MN.z);
+const tablesMN = [0, 1, 2].map(i => { const g = new THREE.Group(); g.position.set(MN.x + 1.3 + i * 2.4, 0, MN.z); scene.add(g);
+  box(1.6, .08, .9, mat(0x8a6a44), 0, .85, 0, g); for (const [x, z] of [[-.7, -.35], [.7, -.35], [-.7, .35], [.7, .35]]) cyl(.04, .85, mat(0x6b4a2b), x, .42, z, g, 6);
+  for (let j = 0; j < 12; j++) sph(.11, mat(j % 4 ? 0xd99a3a : 0xc07a2a), -.55 + (j % 6) * .22, .97, -.2 + Math.floor(j / 6) * .3, g); return g; });
+// ---------- la cour de Mama Ngoné ----------
+const MY = V(60, 0, 34);
+house(MY.x, MY.z - 4, MY.x, MY.z + 10, { w: 4.6, h: 2.8, color: 0xc98a5a }); tree(MY.x - 4, MY.z - 1, 1.3); tree(MY.x + 5, MY.z - 2, .9);
+const bassine = cyl(.6, .3, mat(0x9aa5ad), MY.x + .5, .35, MY.z + .5); box(1.6, .5, 1, mat(0x7a5230), MY.x + .5, .1, MY.z + .5);
+const pate = cyl(.55, .06, mat(0xf3e2b8), MY.x + .5, .5, MY.z + .5);
+const lampe = box(.1, .16, .1, mat(0xffc060, { emissive: 0xff9a20, emissiveIntensity: 2 }), MY.x - .6, .72, MY.z + .3); box(.2, .6, .2, mat(0x5a3a22), MY.x - .6, .3, MY.z + .3);
+const lumLampe = lum(MY.x - .6, 1.2, MY.z + .8, 0xffb060, 8);
+const chevre = new THREE.Group(); chevre.position.set(MY.x + 3, 0, MY.z - .5); scene.add(chevre);
+box(.9, .45, .4, mat(0xf2f2f2), 0, .6, 0, chevre); box(.3, .3, .26, mat(0xf2f2f2), .55, .85, 0, chevre); box(.06, .2, .06, mat(0x333333), .6, 1.05, .08, chevre);
+for (const [x, z] of [[-.35, -.15], [.35, -.15], [-.35, .15], [.35, .15]]) box(.08, .4, .08, mat(0xdddddd), x, .2, z, chevre);
+// ---------- l'hôpital ----------
+const HOP = V(-12, 0, 70);
+house(HOP.x, HOP.z - 2, HOP.x, HOP.z + 10, { w: 8, h: 3.6, color: 0xf4f4f4, flat: true });
+box(.9, .25, .05, mat(0xd62828), HOP.x, 3, HOP.z - .45); box(.25, .9, .05, mat(0xd62828), HOP.x, 3, HOP.z - .45);
+// ---------- la boutique jaune (dehors) et son intérieur ----------
+const BOUT = V(-8, 0, 22);
+house(BOUT.x, BOUT.z - 1.6, BOUT.x, BOUT.z + 10, { w: 4.6, h: 3.2, color: 0xf2c14e });
+const ens = new THREE.Mesh(new THREE.PlaneGeometry(4, .9), new THREE.MeshStandardMaterial({ map: texCanvas(800, 180, g => {
+  g.fillStyle = '#7a1f1f'; g.fillRect(0, 0, 800, 180); g.strokeStyle = '#f5d48a'; g.lineWidth = 8; g.strokeRect(8, 8, 784, 164);
+  g.fillStyle = '#f5d48a'; g.textAlign = 'center'; g.font = '54px AB'; g.fillText("MAMA NGONE'S", 400, 80); g.font = '50px AB'; g.fillText("FRITTERS", 400, 145); }, false) }));
+ens.position.set(BOUT.x, 2.6, BOUT.z - .04); scene.add(ens);
+const porteB = box(1.1, 2.1, .12, mat(0x7a4a2a), BOUT.x, 1.05, BOUT.z - .05);
+const IN = V(14, 0, 40); piece(IN, 7, 6, 0xf2c14e, 0xb98a5a);
+box(4, 1.05, .8, mat(0x7a4a2a), IN.x, .52, IN.z - .6); box(4.1, .06, .9, mat(0x5a3a22), IN.x, 1.07, IN.z - .6);
+for (let i = 0; i < 12; i++) sph(.11, mat(0xd99a3a), IN.x - 1.4 + (i % 6) * .22, 1.2, IN.z - .75 + Math.floor(i / 6) * .22);
+for (const y of [1.3, 2]) box(2.4, .06, .4, mat(0x6b4a2b), IN.x + 1.8, y, IN.z - 2.75);
+const photoMurPere = cadre(photoPere, IN.x - 1.4, 2.1, IN.z - 2.87, .7, .88); cadre(photoMama, IN.x - .4, 2.1, IN.z - 2.87, .7, .88);
+const sacFarine = box(.7, .5, .45, mat(0xf0ead6), IN.x + 2.4, .25, IN.z - 1.9);
+const lumIn = lum(IN.x, 2.8, IN.z + 1, 0xffe0b0, 12);
+decor({ zones: [{ x: 0, z: 4, r: 9 }, { x: CIM.x, z: CIM.z, r: 9 }, { x: MAR.x + 3, z: MAR.z, r: 11 }, { x: BOUT.x, z: BOUT.z + 2, r: 5 }, { x: MY.x, z: MY.z, r: 7 }, { x: HOP.x, z: HOP.z, r: 6 }], n: .22 });
+
+// ---------- objets qui bougent ----------
+const sac = box(.35, .4, .2, mat(0x1a1a1a, { transparent: true, opacity: .9 }));
+const cle = box(.05, .12, .02, mat(0xd4af37, { emissive: 0x6a5010 }));
+const boite = box(.5, .3, .35, mat(0x8a5a3a)); const billets = box(.4, .05, .25, mat(0x6fbf73));
+const lettre = box(.45, .02, .32, mat(0xf5f0e0)); const journal = box(.5, .36, .02, mat(0xe8e2d0)); const livre = box(.3, .4, .06, mat(0x8e3b2a));
+const larmes = Array.from({ length: 6 }, () => box(.04, .08, .04, mat(0x9fd3ff, { emissive: 0x3a7aa8 })));
+const objets = [sac, cle, boite, billets, lettre, journal, livre, ...larmes];
+
+// ---------- personnages ----------
+const P = o => perso(o);
+const aicha = P({ skin: '#6b4024', shirt: 0xf5f5f5, pants: 0x34495e, hair: 0x111111, scale: .72, coiffure: 'tresses' });   // 8-12 ans
+const aichaA = P({ skin: '#6b4024', shirt: 0xf1c40f, pants: 0x5d3a1a, hair: 0x111111, scale: .88, coiffure: 'tresses' });  // 16-18 ans
+const aichaG = P({ skin: '#6b4024', shirt: 0xe67e22, pants: 0x5d3a1a, hair: 0x111111, coiffure: 'tresses' });              // 22-25 ans
+const pere = P({ skin: '#5a3520', shirt: 0x2e86c1, pants: 0x2c3e50, hair: 0x111111, barbe: true });
+const rokia = P({ skin: '#5a3520', shirt: 0x1f5fbf, pants: 0x1f5fbf, hair: 0x111111, coiffure: 'afro' });
+const rokiaN = P({ skin: '#5a3520', shirt: 0x1f1f1f, pants: 0x1f1f1f, hair: 0x111111, coiffure: 'afro' });   // en deuil
+const rokiaV = P({ skin: '#5a3520', shirt: 0x5d6d7e, pants: 0x4a4a4a, hair: 0x8a8a8a, coiffure: 'afro' });   // dix ans plus tard
+const bakary = P({ skin: '#7a4b2c', shirt: 0xc0392b, pants: 0x222222, scale: .78 }), seydou = P({ skin: '#5a3520', shirt: 0x27ae60, pants: 0x222222, scale: .66 });
+const mama = P({ skin: '#5e3a22', shirt: 0xd35400, pants: 0x784212, hair: 0x9a9a9a, coiffure: 'afro' });
+const ousmane = P({ skin: '#5a3520', shirt: 0x1c1c2e, pants: 0x1c1c2e, hair: 0x111111, lunettes: true });
+const diallo = P({ skin: '#4e2f1c', shirt: 0xf5f5dc, pants: 0x6b5a3a, hair: 0xbbbbbb, lunettes: true });
+const policier = P({ skin: '#6b4024', shirt: 0x2c5aa0, pants: 0x1c2e4a, casquette: 0x1c2e4a });
+const voleur = P({ skin: '#5a3520', shirt: 0x7f8c8d, pants: 0x333333, scale: .82 });
+const foule = Array.from({ length: 10 }, (_, i) => P({ skin: ['#6b4024', '#5a3520', '#7a4b2c', '#4e2f1c'][i % 4],
+  shirt: [0xffffff, 0x2b2b2b, 0x9b59b6, 0x16a085, 0xe74c3c, 0xf39c12, 0x34495e, 0xecf0f1, 0x2980b9, 0xc0392b][i], pants: 0x2b2b2b }));
+const filles = [P({ skin: '#6b4024', shirt: 0x9b59b6, pants: 0x333333, scale: .85, coiffure: 'tresses' }), P({ skin: '#5a3520', shirt: 0x1abc9c, pants: 0x333333, scale: .85 })];
+const tous = [aicha, aichaA, aichaG, pere, rokia, rokiaN, rokiaV, bakary, seydou, mama, ousmane, diallo, policier, voleur, ...foule, ...filles];
+const lumieres = [lumAtl, lumCh, lumLampe, lumIn];
+
+function reset() {
+  tous.forEach(p => { rest(p); p.g.visible = false; p.g.rotation.set(0, 0, 0); p.head.rotation.set(0, 0, 0); p.g.position.y = 0; scene.add(p.g); p.emo = 'neutre'; });
+  objets.forEach(o => { o.visible = false; o.scale.setScalar(1); o.rotation.set(0, 0, 0); }); lumieres.forEach(l => l.intensity = 0); fenLum.visible = false; porte.position.x = 0; porteB.position.x = BOUT.x;
+  baches.forEach(b => b.visible = false); feu.visible = false; lampe.visible = false; cadreFanta.visible = true; roue.rotation.x = 0;
+  camLight.intensity = 5; cam.fov = 40;
+}
+// ---------- outils de mise en scène ----------
+const put = (p, x, z, fx, fz, emo) => { p.g.visible = true; p.g.position.set(x, 0, z); if (fx !== undefined) faceTo(p, fx, fz); if (emo) p.emo = emo; return p; };
+const parle = (p, t, who) => alive(p, t, mots, who);
+const assis = p => { p.ll.rotation.x = p.rl.rotation.x = -1.45; p.g.position.y = -.42 * p.g.scale.y; };
+const couche = (p, x, z, y = .2) => { put(p, x, z); p.g.rotation.set(Math.PI / 2, Math.PI, 0); p.g.position.y = y; };   // sur le dos, tête vers +z, visage au ciel
+const bras = (p, x = -1.2, z = 0) => { p.la.rotation.x = p.ra.rotation.x = x; p.la.rotation.z = -z; p.ra.rotation.z = z; };
+const tete = p => { p.g.updateMatrixWorld(true); return p.head.getWorldPosition(V(0, 0, 0)); };
+const punch = (t, t0, f = 40) => f + 6 * (1 - ss((t - t0) / .35));
+function gros(p, t, t0, d = 2.4, dx = 0, f = 30) { const h = tete(p), a = p.g.rotation.y, s = p.g.scale.y; d *= 1.75 * s;
+  cam.fov = punch(t, t0, f); look(V(h.x + Math.sin(a) * d + Math.cos(a) * dx, h.y + .05, h.z + Math.cos(a) * d - Math.sin(a) * dx), V(h.x, h.y - .2 * s, h.z)); }
+function deux(a, b, t, t0, recul = 4.2, haut = .5) { const ha = tete(a), hb = tete(b), m = ha.clone().lerp(hb, .5), dx = hb.x - ha.x, dz = hb.z - ha.z, L = Math.hypot(dx, dz) || 1;
+  let nx = -dz / L, nz = dx / L; if (nz < 0) { nx = -nx; nz = -nz; } cam.fov = punch(t, t0, 36); look(V(m.x + nx * recul, m.y + haut, m.z + nz * recul), V(m.x, m.y - .25, m.z)); }
+// travelling : de la position A à B entre t0 et t1, en regardant C
+const trav = (t, t0, t1, A, B, C, f = 40) => { cam.fov = f; look(A.clone().lerp(B, ss(k01(t, t0, t1))), C); };
+function pleure(p, t) { const h = tete(p), a = p.g.rotation.y; larmes.forEach((l, i) => { const k = (t * .9 + i / 6) % 1; l.visible = true;
+  l.position.set(h.x + Math.cos(a) * (i % 2 ? .2 : -.2) + Math.sin(a) * .46, h.y - .05 - k * .9, h.z - Math.sin(a) * (i % 2 ? .2 : -.2) + Math.cos(a) * .46); }); }
+const tient = (o, p, dy = -.75) => { p.g.updateMatrixWorld(true); const m = p.ra.getWorldPosition(V(0, 0, 0)); o.visible = true; o.position.set(m.x, m.y + dy * p.g.scale.y, m.z); };
+// ambiances
+const jour = (k = 1) => { sky(k); camLight.intensity = 5; };
+const aube = () => { sky(.62, true); camLight.intensity = 6; };
+const nuit = (k = .3) => { sky(k); camLight.intensity = 10; };
+const dedans = (l, k = 8, ciel = .9) => { sky(ciel); l.intensity = k; camLight.intensity = 6; };
+// plans : liste [début, fonction] triée ; la fonction reçoit t et le début du plan
+const plans = L => t => { reset(); cloudsAt(t, .6); let i = 0; while (i + 1 < L.length && t >= L[i + 1][0]) i++; L[i][1](t, L[i][0]); cam.updateProjectionMatrix(); };
+// plan de groupe vu de face (côté +z) : centre cx,cz, recul d
+const vue = (cx, cz, d = 8, h = 1.7, ty = 1.2, f = 40) => { cam.fov = f; look(V(cx, h, cz + d), V(cx, ty, cz)); };
+// texte 2D (titre de chapitre au début)
+function txt(ctx, s, x, y, size, col = '#ffe14a') { ctx.save(); ctx.translate(x, y); ctx.font = `${size}px AB`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const w = ctx.measureText(s).width; if (w > ctx.canvas.width * .9) ctx.scale(ctx.canvas.width * .9 / w, ctx.canvas.width * .9 / w);
+  ctx.lineWidth = size / 6; ctx.strokeStyle = '#000'; ctx.strokeText(s, 0, 0); ctx.fillStyle = col; ctx.fillText(s, 0, 0); ctx.restore(); }
+const titre = (l1, l2, t0 = 0) => (t, ctx) => { t -= t0; if (t < 0) return; const W = ctx.canvas.width, H = ctx.canvas.height, noir = 1 - ss((t - .6) / .7);
+  if (noir > 0) { ctx.fillStyle = `rgba(0,0,0,${noir})`; ctx.fillRect(0, 0, W, H); } const k = 1 - ss((t - 2.8) / .5); if (k <= 0) return;
+  ctx.globalAlpha = k; txt(ctx, l1, W / 2, H * .42, 92); if (l2) txt(ctx, l2, W / 2, H * .55, 54, '#fff'); ctx.globalAlpha = 1; };
+
+// ---------- chapitre 11 ----------
+// 11 La boutique jaune. L'enseigne « Les beignets de Mama Ngoné », les deux filles du marché, et un matin, une femme courbée qui cherche du travail : Rokia.
+const T = { ens: c("l'enseigne"), march: c('marché'), emb: c('embauché'), femme: c('femme'), recon: c('reconnue'), rok: c('rokia'), bonj: c('bonjour'),
+  recon2: c('reconnue', 2), batt: c('battait'), dem: c('demandé'), vendu: c('vendu'), att: c('attendu'), montr: c('montrer'), ent: c('entendu'), garde: c('garde'),
+  resp: c('respiration'), comm: c('commencez') };
+const AI = V(IN.x - .4, 0, IN.z - 1.4), RO = V(IN.x - .4, 0, IN.z + .9);
+const boutique = (k = 9) => { dedans(lumIn, k, .95); };
+const derriere = (emo = 'neutre') => { put(aichaG, AI.x, AI.z, AI.x, AI.z + 5, emo); aichaG.g.scale.setScalar(1); };
+const rokia0 = (emo = 'triste') => { put(rokiaV, RO.x, RO.z, AI.x, AI.z, emo); rokiaV.g.rotation.x = -.12; rokiaV.head.rotation.x = .2; };
+const trois4 = (t, t0) => { cam.fov = punch(t, t0, 40); look(V(IN.x + 2.4, 1.8, IN.z + 3.2), V(IN.x - .4, 1.3, IN.z - .2)); };
+const shot = plans([
+  [0, (t, t0) => { jour(); trav(t, t0, T.ens, V(BOUT.x - 8, 3, BOUT.z + 12), V(BOUT.x - 3, 2.4, BOUT.z + 8), V(BOUT.x, 1.6, BOUT.z), 42); }],
+  [T.ens - .2, (t, t0) => { jour(); cam.fov = lerp(34, 24, ss(k01(t, t0, T.march))); look(V(BOUT.x, 2.6, BOUT.z + 5), V(BOUT.x, 2.6, BOUT.z)); }],
+  [T.march - .2, (t, t0) => { jour(); foule.forEach((p, i) => { put(p, 0, 0); walkPath(p, V(BOUT.x - 12 + (i % 2) * 24, 0, BOUT.z + 3 + i * .3), V(BOUT.x - 2 + (i % 5) * 1, 0, BOUT.z + 1.6 + Math.floor(i / 5) * .9), k01(t, t0 + i * .3, t0 + i * .3 + 4), 1.3); });
+    trav(t, t0, T.emb, V(BOUT.x + 6, 2.4, BOUT.z + 11), V(BOUT.x + 3, 2.2, BOUT.z + 9), V(BOUT.x, 1.3, BOUT.z + 1), 42); }],
+  [T.emb - .2, (t, t0) => { boutique(); derriere('joie'); filles.forEach((p, i) => { put(p, IN.x + 1 + i * 1.2, IN.z - 1.4, IN.x + 1 + i * 1.2, IN.z + 5, 'neutre'); const k = Math.abs(Math.sin(t * 4 + i)); bras(p, -1.1 - k * .5); });
+    cam.fov = 40; look(V(IN.x, 2, IN.z + 5.5), V(IN.x, 1.2, IN.z - 1)); }],
+  [T.femme - .2, (t, t0) => { boutique(); derriere(); put(rokiaV, 0, 0); walkPath(rokiaV, V(IN.x - .4, 0, IN.z + 6), V(RO.x, 0, RO.z), k01(t, t0, T.recon), .9); rokiaV.g.rotation.x = -.12;
+    cam.fov = 40; look(V(AI.x + .6, 2.2, AI.z - .4), V(RO.x, 1.1, RO.z + 2)); aichaG.g.visible = false; }],
+  [T.recon - .2, (t, t0) => { boutique(); derriere('surpris'); gros(aichaG, t, t0, 2.4, .3); }],
+  [T.rok - .2, (t, t0) => { boutique(); rokia0(); cam.fov = punch(t, t0, 28); const h = tete(rokiaV); look(V(h.x + .4, h.y + .1, h.z - 2.4), V(h.x, h.y - .1, h.z)); }],
+  [T.bonj - .2, (t, t0) => { boutique(); rokia0(); parle(rokiaV, t, 'bellemere'); const h = tete(rokiaV); cam.fov = 32; look(V(h.x - .5, h.y + .2, h.z - 2.6), V(h.x, h.y - .1, h.z)); }],
+  [T.recon2 - .2, (t, t0) => { boutique(); derriere('peur'); rokia0(); trois4(t, t0); }],
+  [T.batt - .2, (t, t0) => { boutique(); derriere('peur'); const b = 1 + Math.max(0, Math.sin(t * 9)) * .04; aichaG.g.scale.setScalar(b); gros(aichaG, t, t0, 2, 0, 24); }],
+  [T.dem - .2, (t, t0) => { boutique(); derriere('neutre'); rokia0(); parle(aichaG, t, 'narratrice'); trois4(t, t0); }],
+  [T.vendu - .2, (t, t0) => { boutique(); rokia0('triste'); parle(rokiaV, t, 'bellemere'); if (t > c('personne') - .5) pleure(rokiaV, t); const h = tete(rokiaV); cam.fov = 30; look(V(h.x - .3, h.y + .2, h.z - 2.6), V(h.x, h.y - .1, h.z)); }],
+  [T.att - .2, (t, t0) => { boutique(6); derriere('colere'); gros(aichaG, t, t0, lerp(2.8, 1.9, ss(k01(t, t0, T.montr))), .2); }],
+  [T.montr - .2, (t, t0) => { nuit(.2); fenLum.visible = true; put(rokiaN, .3, .9, 0, 4, 'colere'); tient(sac, rokiaN); porte.position.x = 1.1; cam.fov = 36; look(V(-.6, 1.5, 5), V(.2, 1.2, .5)); }],
+  [T.ent - .2, (t, t0) => { boutique(5); derriere('neutre'); aichaG.head.rotation.x = .2; put(mama, AI.x + .9, AI.z - .9, AI.x + .9, AI.z + 5, 'joie'); mama.g.visible = t > T.ent + 1;
+    cam.fov = 34; look(V(AI.x + .6, 1.9, AI.z + 4), V(AI.x + .4, 1.5, AI.z - .5)); }],
+  [T.garde - .2, (t, t0) => { boutique(5); put(mama, AI.x + .9, AI.z - .9, AI.x + .9, AI.z + 5, 'joie'); parle(mama, t, 'grandmere'); gros(mama, t, t0, 2.3, 0); }],
+  [T.resp - .2, (t, t0) => { boutique(); derriere('neutre'); aichaG.g.scale.setScalar(1 + ss(k01(t, t0, t0 + 1.2)) * .03); gros(aichaG, t, t0, 2.3, .2); }],
+  [T.comm - .2, (t, t0) => { boutique(); derriere('joie'); parle(aichaG, t, 'aicha'); rokia0('surpris'); if (t < T.comm + 1.6) gros(aichaG, t, t0, 2.2, .2); else trois4(t, T.comm + 1.6); rokiaV.g.visible = t > T.comm + 1.6; }],
+]);
+run({ mots, shot, over: titre("THE YELLOW SHOP", "CHAPTER 11"), chunk: 3, fin: null, tail: 1.5 });
+</script></body></html>
