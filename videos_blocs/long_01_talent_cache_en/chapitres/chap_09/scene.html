@@ -261,7 +261,7 @@ function over(t, ctx) {
   [['poulailler', "THE CHICKEN COOP"], ['piment', "THE CHILI"], ['djembé', "THE DJEMBE"], ['canard', "THE DUCK"], ['toit', "THE ROOF"]].forEach(([w, s], i, a) => {
     const t0 = c(w) - .05, t1 = i < a.length - 1 ? c(a[i + 1][0]) - .1 : T.N; pop(ctx, t, t0, t1, s, ['#fff', '#ff4d4d', '#ffe14a', '#7fd3ff', '#ffb347'][i], .2, 120, (i % 2 ? .04 : -.04)); });
   pop(ctx, t, T.R + .2, T.S, "BRAVO!", '#ffe14a', .22, 190, -.05);
-  pop(ctx, t, c('sept') - .1, DUREE + .7, 'IL TE FALLAIT JUSTE 7 JOURS', '#fff', .2, 100, 0);
+  pop(ctx, t, c('sept') - .1, DUREE + .7, "ALL YOU NEEDED WAS 7 DAYS", '#fff', .2, 100, 0);
 }
 run({ mots, shot, over, chunk: 3, fin: null, tail: 1.2 });
 </script></body></html>
