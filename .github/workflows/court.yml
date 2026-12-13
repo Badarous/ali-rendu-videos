@@ -1,0 +1,55 @@
+# Rendu d'un short (dossier videos_blocs/<dossier>) sur les machines de GitHub, pour ne pas charger le PC d'Ali (Ali 13/12).
+# Voix edge-tts (si pas de voix.mp3 fournie), musique, rendu, compression < 10 Mo. Ne publie rien : fichier à télécharger (7 jours).
+name: Rendu short
+on:
+  workflow_dispatch:
+    inputs:
+      dossier: { required: true }
+      musique: { default: joyeux }
+permissions:
+  contents: read
+jobs:
+  short:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            videos_blocs/moteur
+            videos_blocs/${{ inputs.dossier }}
+            skills/videos-blocs/moteur/fonts
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - name: Outils
+        working-directory: videos_blocs/moteur
+        run: |
+          pip install -q edge-tts imageio-ffmpeg numpy
+          npm init -y > /dev/null
+          npm i -s three@0.170.0 playwright@1.49.1
+          npx playwright install --with-deps chromium
+          mkdir -p fonts && cp ../../skills/videos-blocs/moteur/fonts/*.ttf fonts/
+      - name: Voix et musique
+        working-directory: videos_blocs
+        run: |
+          D=${{ inputs.dossier }}
+          [ -f $D/voix.mp3 ] || python moteur/voix.py $D
+          [ -f $D/musique.wav ] || [ "${{ inputs.musique }}" = aucune ] || python moteur/musique.py $D $(python -c "import json;print(int(json.load(open('$D/mots.json',encoding='utf-8'))[-1]['b'])+5)") ${{ inputs.musique }}
+      - name: Rendu
+        working-directory: videos_blocs
+        run: |
+          D=${{ inputs.dossier }}
+          node moteur/render.mjs $D
+          FF=$(python -c "import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())")
+          $FF -v error -y -i $D/video.mp4 -c:v libx264 -preset medium -b:v 1100k -maxrate 1300k -bufsize 2400k -c:a aac -b:a 128k -movflags +faststart $D/short.mp4
+          $FF -v error -y -i $D/short.mp4 -vf "fps=1/3,scale=180:320,tile=10x2" -frames:v 1 $D/planche.jpg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.dossier }}
+          path: |
+            videos_blocs/${{ inputs.dossier }}/short.mp4
+            videos_blocs/${{ inputs.dossier }}/planche.jpg
+            videos_blocs/${{ inputs.dossier }}/mots.json
+          retention-days: 7

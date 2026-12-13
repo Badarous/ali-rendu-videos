@@ -1,0 +1,160 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<script type="importmap">{"imports":{"three":"/moteur/node_modules/three/build/three.module.js"}}</script>
+</head><body>
+<script type="module">
+// « Dans ma ville » n°18 : tout le monde s'appelle Bakoutoubo, sauf moi (Ali, « l'Erreur »).
+// Tendance TikTok 13/12 (razmo « Dans cette ville, tout le monde s'appelle Bakoutoubo », 191 k j'aime) ; histoire à nous : le concours de la radio.
+// Chaque fois qu'on dit « Bakoutoubo » : le prénom saute à l'écran ; tout le monde porte un badge BAKOUTOUBO, Ali un badge ALI.
+import { THREE, scene, cam, camLight, look, box, cyl, sph, mat, sky, ground, perso, ali, rest, walk, faceTo, stall, house, texCanvas,
+  alive, sky_clouds, ville, immeuble, cloudsAt, cues, run, ss, clamp01, lerp, V, setSeed, noiseTex, voiture, chat, W as SW, H as SH } from '/moteur/blocs.js';
+setSeed(118);
+const mots = await (await fetch('mots.json')).json();
+const c = cues(mots);
+
+// ---------- décor ----------
+const sol = ground([], 0xffffff); sol.material.map = noiseTex(0xb3a58f, 12); sol.material.map.repeat.set(.5, .5); sol.material.needsUpdate = true;
+const MA = V(-8, 0, -3); house(MA.x, MA.z, MA.x, MA.z + 10, { sign: 'CHEZ MAMIE', color: 0xf2c14e, w: 5 });
+const RA = V(7, 0, -9); immeuble(RA.x, RA.z, 0, 0, { etages: 3, w: 7, sign: 'RADIO VILLE FM', color: 0xdfe6e9 });
+const antenne = cyl(.08, 4, mat(0xbdc3c7, { metalness: .6 }), RA.x + 2.5, 7.4, RA.z, null, 8);
+for (const [x, z] of [[12, 5], [12, 8.5]]) stall(x, z, -Math.PI / 2, 0x27ae60);
+const table = box(4, .1, 1.4, mat(0x8a5a2b), MA.x, 1, MA.z + 4.2); for (const [x, z] of [[-1.8, -.6], [1.8, -.6], [-1.8, .6], [1.8, .6]]) box(.1, 1, .1, mat(0x6b4423), MA.x + x, .5, MA.z + 4.2 + z);
+const marmite = cyl(.45, .6, mat(0x333333, { metalness: .4 }), MA.x, 1.35, MA.z + 4.2, null, 16);
+const podium = box(2.4, .6, 1.6, mat(0xc0392b), RA.x, .3, RA.z + 4.5);
+const auto = voiture(RA.x - 4.5, RA.z + 6, Math.PI / 2, 0xf1c40f); const noeud = box(.25, .9, 2.2, mat(0xe84393), RA.x - 4.5, 1.6, RA.z + 6); noeud.visible = false;
+ville({ zones: [{ x: 0, z: 2, r: 12 }, { x: MA.x, z: MA.z + 2, r: 5 }, { x: RA.x, z: RA.z + 4, r: 7 }, { x: 12, z: 7, r: 4 }], R: 34, voitures: 0 });
+sky_clouds(6);
+
+// ---------- badges (prénom sur la poitrine) ----------
+const badgeTex = (s, bg) => texCanvas(512, 160, g => { g.fillStyle = bg; g.fillRect(0, 0, 512, 160); g.lineWidth = 12; g.strokeStyle = '#222'; g.strokeRect(6, 6, 500, 148);
+  g.fillStyle = '#111'; g.font = 'bold 74px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, 256, 84); }, false);
+const TB = badgeTex('BAKOUTOUBO', '#fff'), TA = badgeTex('ALI', '#ffe14a');
+function badge(p, tex) { const m = new THREE.Mesh(new THREE.PlaneGeometry(.9, .28), new THREE.MeshBasicMaterial({ map: tex })); m.position.set(0, 1.55, .27); p.g.add(m); p.badge = m; return m; }
+
+// ---------- accessoires ----------
+const assiettes = Array.from({ length: 12 }, () => cyl(.22, .04, mat(0xffffff), 0, 0, 0, null, 14));
+const lettres = Array.from({ length: 14 }, () => box(.4, .02, .28, mat(0xf4f1ea), 0, 0, 0));
+const sac = box(.6, .7, .3, mat(0x8a5a2b), 0, 0, 0);
+const cles = new THREE.Group(); scene.add(cles); cyl(.1, .03, mat(0xd4a017, { metalness: .8, roughness: .2 }), 0, 0, 0, cles, 12).rotation.x = Math.PI / 2; box(.05, .25, .02, mat(0xbdc3c7, { metalness: .8 }), 0, -.17, 0, cles);
+const micro = new THREE.Group(); scene.add(micro); cyl(.03, .5, mat(0x222222), 0, -.25, 0, micro, 8); sph(.08, mat(0x555555, { metalness: .6 }), 0, 0, 0, micro);
+const radio = new THREE.Group(); scene.add(radio); box(1.2, .7, .4, mat(0x8e44ad), 0, 0, 0, radio); cyl(.22, .05, mat(0x222222), -.3, 0, .21, radio, 16).rotation.x = Math.PI / 2; box(.4, .2, .02, mat(0xffe14a, { emissive: 0xffc400, emissiveIntensity: .5 }), .3, .1, .21, radio);
+const nuage = new THREE.Group(); scene.add(nuage); const boules = Array.from({ length: 16 }, (_, i) => sph(.45 + (i % 3) * .15, mat(0xd8d2c4, { roughness: 1 }), 0, 0, 0, nuage));
+const chat1 = chat(0xe67e22), chat2 = chat(0x95a5a6);
+
+// ---------- personnages ----------
+const heros = ali({ scale: .8 }); badge(heros, TA);
+const mere = perso({ skin: '#5a3520', shirt: 0x16a085, pants: 0x16a085, hair: 0x111111, coiffure: 'tresses', carrure: .95 });
+const pere = perso({ skin: '#4a2c1a', shirt: 0xd35400, pants: 0x222222, hair: 0x111111, carrure: 1.25, barbe: 0x111111, chaussures: 0xffffff });
+const soeur = perso({ skin: '#5a3520', shirt: 0xe84393, pants: 0x111111, hair: 0x111111, coiffure: 'tresses', chaussures: 0xffffff, carrure: .85, scale: .85 });
+const mamie = perso({ skin: '#7a4b2c', shirt: 0x8e44ad, pants: 0x8e44ad, hair: 0xbdbdbd, carrure: .9, lunettes: 0x111111, scale: .9 });
+const facteur = perso({ skin: '#6b4024', shirt: 0xf1c40f, pants: 0x2c3e50, hair: 0x111111, casquette: 0x2c3e50, carrure: 1.05 });
+const animateur = perso({ skin: '#e0ac85', shirt: 0x2c3e50, pants: 0x2c3e50, hair: 0x5a3a1e, carrure: 1.1, lunettes: 0x111111 });
+const COUL = [0xc0392b, 0x2980b9, 0xf39c12, 0x8e44ad, 0x27ae60, 0xecf0f1, 0xd35400, 0x1abc9c, 0x34495e, 0xe84393];
+const foule = Array.from({ length: 16 }, (_, i) => perso({ skin: ['#7a4b2c', '#f1c9a5', '#6b4024', '#e0ac85', '#8d5a3a'][i % 5], carrure: [1, .9, 1.2, .95][i % 4], hair: [0x1a1110, 0x5a3a1e, 0x1a1110, 0xb8893a, 0x1a1110][i % 5], shirt: COUL[i % 10], pants: [0x222222, 0x34495e, 0x7f8c8d][i % 3], coiffure: ['court', 'tresses', 'afro'][i % 3] }));
+[mere, pere, soeur, mamie, facteur, ...foule].forEach(p => badge(p, TB));
+const ALL = [heros, mere, pere, soeur, mamie, facteur, animateur, ...foule]; ALL.forEach(p => p.g.rotation.order = 'YXZ');
+
+// ---------- helpers ----------
+const tete = p => p.head.getWorldPosition(new THREE.Vector3());
+const k01 = (t, a, b) => clamp01((t - a) / (b - a));
+const put = (p, x, z, y = 0) => { p.g.visible = true; p.g.position.set(x, y, z); };
+const punch = (t, t0, f = 40) => f + 6 * (1 - ss((t - t0) / .25));
+function gros(p, t, t0, d = 2.4, dx = 0, f = 38) { const h = tete(p), a = p.g.rotation.y, s = p.g.scale.y; d *= 1.75 * s; dx *= 1.5;
+  cam.fov = punch(t, t0, f); look(V(h.x + Math.sin(a) * d + Math.cos(a) * dx, h.y - .15, h.z + Math.cos(a) * d - Math.sin(a) * dx), V(h.x, h.y - .45 * s, h.z)); }
+function reset() {
+  ALL.forEach(p => { scene.add(p.g); rest(p); p.g.visible = false; p.g.rotation.set(0, 0, 0); p.g.position.y = 0; p.head.rotation.set(0, 0, 0); if (p.badge) p.badge.material.map = p === heros ? TA : TB; });
+  [...assiettes, ...lettres, sac, cles, micro, radio, nuage, chat1, chat2].forEach(o => { o.visible = false; if (o.parent !== scene && o.parent !== nuage) scene.add(o); });
+  noeud.visible = false; cam.fov = 40;
+}
+function tient(p, o, dz = .35, rx = 0) { o.visible = true; p.ra.add(o); o.position.set(0, -1.05, dz); o.rotation.set(rx, 0, 0); }
+// la foule de Bakoutoubo (rangées face à un point)
+function foules(n, cx, cz, fx, fz, from = 0, pas = 1.5) { for (let i = 0; i < n; i++) { const p = foule[(from + i) % 16], x = cx + (i % 6 - 2.5) * pas, z = cz + Math.floor(i / 6) * 1.6; put(p, x, z); faceTo(p, fx, fz); } }
+const NOMS = mots.filter(m => /akoutoubo/i.test(m.t)).map(m => ({ a: m.a, b: m.b }));
+const nom = t => NOMS.find(m => t > m.a - .05 && t < m.b + .5);
+
+const T = { A: c('sauf'), B: c('mère') - .3, P: c('père') - .1, S: c('sœur') - .4, C: c('même'), CH: c('chat') - .1, CV: c('chat', 2) - .1, D: c('quand') - .1, D2: c('quarante') - .1,
+  E: c('facteur') - .3, F: c('moi', 2) - .1, ER: c("l'erreur") - .4, G: c('mais') - .1, H: c('jour') - .3, I: c('prix') - .3, J: c('trois') - .2, K: c('monsieur') - .3,
+  L: c('quelle') - .2, M: c('trois', 2) - .2, N: c('lève') - .6, O: c('bonne') - .2, R: c('maintenant') - .1, S2: c('fais') - .6, TA: c('table', 2) - .3 };
+
+function shot(t) {
+  reset(); cloudsAt(t, 1); sky(1);
+  if (t < T.A) { // tout le monde s'appelle Bakoutoubo : la place pleine de badges
+    foules(12, 0, 1, 0, 12, 0, 1.4); cam.fov = 42; look(V(lerp(-2, 2, t / T.A), 2.4, 10), V(0, 1.5, 1.5));
+  } else if (t < T.B) { put(heros, 0, 4); faceTo(heros, 0, 14); heros.emo = 'triste'; alive(heros, t, mots, 'heros'); foules(6, 0, 1, 0, 12, 4, 1.4); gros(heros, t, T.A, 2.2, .3);
+  } else if (t < T.C) { // ma mère, mon père, ma sœur : badge sur la poitrine, plan par personne
+    const p = t < T.P ? mere : t < T.S ? pere : soeur, t0 = t < T.P ? T.B : t < T.S ? T.P : T.S; put(p, 0, 3); faceTo(p, 0, 14); p.emo = 'joie'; alive(p, t, mots); p.ra.rotation.x = -.4;
+    gros(p, t, t0, 2.6, -.2, 40);
+  } else if (t < T.D) { // même Mamie Awa, même le chat, même le chat du voisin
+    if (t < T.CH) { put(mamie, 0, 3); faceTo(mamie, 0, 14); mamie.emo = 'joie'; alive(mamie, t, mots); gros(mamie, t, T.C, 2.6, -.2, 40); }
+    else { const cc = t < T.CV ? chat1 : chat2; cc.visible = true; cc.position.set(0, 0, 3); cc.rotation.y = Math.PI / 2 + Math.sin(t * 2) * .3;
+      const b = cc.userData.b || (cc.userData.b = badge({ g: cc }, TB)); b.scale.setScalar(.5); b.position.set(.3, .55, 0); b.rotation.y = Math.PI / 2;
+      cam.fov = punch(t, t < T.CV ? T.CH : T.CV, 36); look(V(2.8, 1.3, 3.4), V(0, .45, 3)); }
+  } else if (t < T.E) { // Mamie crie « à table » : quarante personnes arrivent avec une assiette
+    put(mamie, MA.x, MA.z + 5.6); faceTo(mamie, MA.x, MA.z + 20); mamie.emo = 'joie'; alive(mamie, t, mots); mamie.la.rotation.x = mamie.ra.rotation.x = -2.6;
+    if (t > T.D2) { const k = k01(t, T.D2, T.E); foule.slice(0, 12).forEach((p, i) => { const x = MA.x + (i % 6 - 2.5) * 1.3, z = lerp(MA.z + 16, MA.z + 7.5, k) + Math.floor(i / 6) * 1.5; put(p, x, z); faceTo(p, MA.x, MA.z); walk(p, t * 10 + i, 1); p.emo = 'joie'; tient(p, assiettes[i], .4); p.ra.rotation.x = -1.5; });
+      cam.fov = punch(t, T.D2, 48); look(V(MA.x + 6, 4, MA.z + 15), V(MA.x, 1, MA.z + 8)); }
+    else gros(mamie, t, T.D, 2.6, -.3, 42);
+  } else if (t < T.F) { // le facteur a abandonné : toutes les lettres pour Bakoutoubo
+    put(facteur, 0, 3); faceTo(facteur, 0, 14); facteur.emo = 'triste'; alive(facteur, t, mots); tient(facteur, sac, .2);
+    lettres.forEach((l, i) => { const k = ((t - T.E) * .8 + i / 14) % 1; l.visible = true; l.position.set(-3 + (i % 7) + Math.sin(i) * .5, 4 - k * 4, 2.5 + (i % 3) * .4); l.rotation.set(t * 3 + i, t * 2, i); });
+    cam.fov = punch(t, T.E, 44); look(V(.5, 2.2, 8.5), V(0, 1.8, 3));
+  } else if (t < T.G) { // moi, je m'appelle Ali ; on m'appelle l'Erreur
+    put(heros, 0, 4); faceTo(heros, 0, 14); heros.emo = t > T.ER ? 'triste' : 'joie'; alive(heros, t, mots, 'heros');
+    if (t > T.ER) foule.slice(6, 11).forEach((p, i) => { put(p, -3 + i * 1.5, 1); faceTo(p, 0, 14); p.emo = 'joie'; p.ra.rotation.x = -1.4; p.g.position.y = Math.abs(Math.sin(t * 8 + i)) * .12; });
+    gros(heros, t, t > T.ER ? T.ER : T.F, t > T.ER ? 3.6 : 2.2, .3, 42);
+  } else if (t < T.H) { // quand on m'appelle, c'est vraiment moi : je me retourne, seul
+    const k = k01(t, T.G + .6, T.G + 1.2); put(heros, 0, 3); heros.g.rotation.y = lerp(Math.PI, 0, k); heros.emo = 'joie'; alive(heros, t, mots, 'heros');
+    foules(6, 0, 0, 0, -10, 2, 1.4); cam.fov = punch(t, T.G, 44); look(V(.6, 2, 9.5), V(0, 1.3, 2));
+  } else if (t < T.I) { // la radio annonce le gagnant : Bakoutoubo !
+    radio.visible = true; radio.position.set(0, 1.2, 3); radio.scale.setScalar(1 + (nom(t) ? .08 * Math.sin(t * 40) : 0));
+    foules(12, 0, 4.6, 0, 3, 0, 1.3); foule.slice(0, 12).forEach((p, i) => { p.emo = nom(t) ? 'joie' : 'peur'; if (nom(t)) { p.la.rotation.x = p.ra.rotation.x = -2.8; p.g.position.y = Math.abs(Math.sin(t * 10 + i)) * .3; } });
+    cam.fov = punch(t, T.H, 46); look(V(0, 2.6, -1.5), V(0, 1.2, 4));
+  } else if (t < T.J) { // une voiture neuve ; tout le quartier court à la radio
+    noeud.visible = true; const k = k01(t, c('court') - .3, T.J);
+    foule.forEach((p, i) => { const x = lerp(-8, RA.x - 1, k) + (i % 4) * 1.2, z = lerp(8, RA.z + 7, k) + Math.floor(i / 4) * 1.3; put(p, x, z); faceTo(p, RA.x, RA.z); walk(p, t * 14 + i, 1.5); p.emo = 'joie'; });
+    cam.fov = punch(t, T.I, 50); look(V(RA.x + 3, 4, RA.z + 16), V(RA.x - 3, 1, RA.z + 6));
+  } else if (t < T.K) { // trois cents Bakoutoubo se battent pour les clés
+    nuage.visible = true; nuage.position.set(RA.x - 1, 1.2, RA.z + 7); boules.forEach((b, i) => { const a = i / 16 * Math.PI * 2 + t * 3; b.position.set(Math.cos(a) * 2, Math.sin(t * 9 + i) * .3 + (i % 3) * .3, Math.sin(a) * 1.4); });
+    foule.slice(0, 10).forEach((p, i) => { const a = i / 10 * Math.PI * 2 + t * 2; put(p, RA.x - 1 + Math.cos(a) * 2.2, RA.z + 7 + Math.sin(a) * 1.5, Math.abs(Math.sin(t * 10 + i)) * .3); p.g.rotation.y = a + t * 4; p.la.rotation.x = Math.sin(t * 16 + i) * 2; p.ra.rotation.x = -Math.sin(t * 16 + i) * 2; p.emo = 'colere'; });
+    cles.visible = true; cles.position.set(RA.x - 1 + Math.sin(t * 5) * 1.5, 3 + Math.abs(Math.sin(t * 4)) * 1.2, RA.z + 7); cles.rotation.z = t * 8;
+    cam.fov = punch(t, T.J, 46); look(V(RA.x - 1, 3.6, RA.z + 15), V(RA.x - 1, 1.6, RA.z + 7));
+  } else if (t < T.M) { // le monsieur de la radio pose la question
+    put(animateur, RA.x, RA.z + 4.5, .6); faceTo(animateur, RA.x, RA.z + 20); animateur.emo = 'joie'; alive(animateur, t, mots); micro.visible = true; animateur.ra.add(micro); micro.position.set(0, -.95, .25); animateur.ra.rotation.x = -1.9;
+    gros(animateur, t, t < T.L ? T.K : T.L, t < T.L ? 2.6 : 3.4, -.3, 40);
+  } else if (t < T.N) { // trois cents Bakoutoubo se regardent : personne ne sait
+    foules(12, RA.x, RA.z + 8, RA.x, RA.z + 4, 0, 1.3); foule.slice(0, 12).forEach((p, i) => { p.emo = 'peur'; p.g.rotation.y += Math.sin(t * 3 + i) * 1.2; p.head.rotation.y = Math.sin(t * 4 + i) * .6; });
+    cam.fov = punch(t, T.M, 48); look(V(RA.x, 4.5, RA.z + 17), V(RA.x, 1.2, RA.z + 8.5));
+  } else if (t < T.O) { // je lève la main : c'est moi, Ali
+    foules(12, RA.x, RA.z + 8, RA.x, RA.z + 4, 0, 1.3); put(heros, RA.x + .6, RA.z + 7); faceTo(heros, RA.x, RA.z + 4); heros.emo = 'joie'; alive(heros, t, mots, 'heros');
+    heros.ra.rotation.x = -3 * k01(t, T.N, T.N + .4); foule.slice(0, 12).forEach(p => { p.emo = 'peur'; });
+    const h = tete(heros); cam.fov = punch(t, T.N, 44); look(V(h.x + 4.5, h.y + .6, h.z - 3.5), V(h.x, h.y - .1, h.z + .8));
+  } else if (t < T.R) { // bonne réponse : les clés de la voiture
+    put(animateur, RA.x - 3, RA.z + 6); faceTo(animateur, RA.x - 3, RA.z + 20); animateur.emo = 'joie'; put(heros, RA.x - 1.8, RA.z + 7.5); faceTo(heros, RA.x - 3, RA.z + 6); heros.emo = 'joie';
+    tient(heros, cles, .3); heros.ra.rotation.x = -2.8; heros.g.position.y = Math.abs(Math.sin(t * 7)) * .3; noeud.visible = true;
+    foules(6, RA.x - 2, RA.z + 11, RA.x - 2, RA.z + 6, 0, 1.3); foule.slice(0, 6).forEach(p => { p.emo = 'triste'; });
+    cam.fov = punch(t, T.O, 48); look(V(RA.x + 2, 3, RA.z + 16), V(RA.x - 3, 1.2, RA.z + 7));
+  } else if (t < T.S2) { // maintenant, tout le monde veut s'appeler Ali
+    foules(12, 0, 2, 0, 14, 0, 1.4); foule.slice(0, 12).forEach((p, i) => { if (p.badge) p.badge.material.map = TA; p.emo = 'joie'; p.ra.rotation.x = -1.2; p.g.position.y = Math.abs(Math.sin(t * 8 + i)) * .1; });
+    cam.fov = punch(t, T.R, 46); look(V(0, 2.4, 11), V(0, 1.5, 2.5));
+  } else { // moi, je me fais appeler Bakoutoubo : quand Mamie crie à table, je mange aussi
+    if (heros.badge) heros.badge.material.map = TB; put(mamie, MA.x + 2.6, MA.z + 4.2); faceTo(mamie, MA.x, MA.z + 4.2); mamie.emo = 'joie'; marmite.visible = true;
+    put(heros, MA.x, MA.z + 5.4); faceTo(heros, MA.x, MA.z + 4); heros.emo = 'joie'; tient(heros, assiettes[0], .4); heros.ra.rotation.x = -1.5 - Math.abs(Math.sin(t * 6)) * .4;
+    foule.slice(0, 5).forEach((p, i) => { put(p, MA.x - 1.6 + i * .8, MA.z + 2.9); faceTo(p, MA.x - 1.6 + i * .8, MA.z + 6); p.emo = 'joie'; tient(p, assiettes[i + 1], .4); p.ra.rotation.x = -1.5; });
+    cam.fov = punch(t, T.S2, 44); look(V(MA.x + 5, 4.2, MA.z + 1.5), V(MA.x, 1.2, MA.z + 4.6));
+  }
+  cam.updateProjectionMatrix();
+}
+
+// ---------- 2D ----------
+function txt(ctx, s, x, y, size, col = '#ffe14a', rot = 0) { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.font = `${size}px AB`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = size / 6; ctx.strokeStyle = '#000'; ctx.strokeText(s, 0, 0); ctx.fillStyle = col; ctx.fillText(s, 0, 0); ctx.restore(); }
+function over(t, ctx) {
+  const m = nom(t); if (m) { const k = 1 + .5 * (1 - ss((t - m.a) / .2)), i = NOMS.indexOf(m); txt(ctx, 'BAKOUTOUBO !', SW / 2, SH * (.17 + (i % 2) * .05), 115 * (1 + (k - 1) * .3), ['#ffe14a', '#74b9ff', '#ff9f43'][i % 3], i % 2 ? -.06 : .05); return; }
+  if (t > T.ER && t < T.G) txt(ctx, "L'ERREUR", SW / 2, SH * .2, 140, '#ff4d4d', -.05);
+  if (t > c('quarante') - .1 && t < T.E) txt(ctx, '40 ASSIETTES', SW / 2, SH * .2, 110, '#fff');
+  if (t > T.I && t < T.J) txt(ctx, '1er PRIX : VOITURE NEUVE', SW / 2, SH * .2, 80, '#ffe14a');
+  if (t > T.L && t < T.M) { txt(ctx, 'QUI NE S\'APPELLE PAS', SW / 2, SH * .17, 70, '#fff'); txt(ctx, 'BAKOUTOUBO ?', SW / 2, SH * .23, 100, '#ffe14a'); }
+  if (t > T.O && t < T.R) txt(ctx, 'BONNE RÉPONSE !', SW / 2, SH * .2, 110, '#2ecc71', .04);
+}
+run({ mots, shot, over, chunk: 1, fin: ['BAKOUTOUBO !', 'TAGUE UN BAKOUTOUBO'], tail: 2.5 });
+</script></body></html>

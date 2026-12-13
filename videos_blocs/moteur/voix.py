@@ -28,7 +28,7 @@ VOIX = {  # nom -> (voix, débit, hauteur)
     'ombre': ('fr-FR-HenriNeural', '-20%', '-35Hz'),
     'moussa': ('fr-FR-RemyMultilingualNeural', '+45%', '+12Hz'),
     'fatou': ('fr-FR-EloiseNeural', '+20%', '+0Hz'),
-    'heros': ('fr-FR-RemyMultilingualNeural', '+28%', '+14Hz'),
+    'heros': ('fr-FR-RemyMultilingualNeural', '+10%', '+0Hz'),   # Ali 13/12 : voix plus posée, plus humaine (avant +28 %, +14 Hz)
     'nouveau': ('fr-FR-HenriNeural', '+12%', '-12Hz'),
     'voleur': ('fr-FR-HenriNeural', '+5%', '-25Hz'),
     'mere': ('fr-FR-DeniseNeural', '+15%', '+0Hz'),
@@ -37,11 +37,14 @@ VOIX = {  # nom -> (voix, débit, hauteur)
 }
 # VOIX_LANG=en : versions anglaises (chaîne anglaise d'Ali). Persos africains : voix anglaises du Nigeria.
 VOIX_EN = {
-    'narrateur': ('en-US-AndrewMultilingualNeural', '+8%', '+0Hz'), 'narratrice': ('en-US-AvaNeural', '-4%', '-2Hz'),
+    'narrateur': ('en-US-GuyNeural', '+8%', '+0Hz'), 'narratrice': ('en-US-AvaNeural', '-4%', '-2Hz'),
     'bellemere': ('en-NG-EzinneNeural', '-4%', '-12Hz'), 'aicha': ('en-US-EmmaNeural', '+0%', '+4Hz'),
     'pere': ('en-NG-AbeoNeural', '-6%', '-6Hz'), 'ousmane': ('en-US-ChristopherNeural', '-4%', '-6Hz'),
     'diallo': ('en-US-GuyNeural', '-2%', '+0Hz'), 'garcon': ('en-US-AnaNeural', '+10%', '+0Hz'),
     'grandmere': ('en-NG-EzinneNeural', '-10%', '-20Hz'), 'heros': ('en-US-BrianNeural', '+12%', '+6Hz'),
+    'moussa': ('en-US-AnaNeural', '+25%', '+8Hz'), 'fatou': ('en-US-EmmaNeural', '+15%', '+0Hz'), 'mere': ('en-US-JennyNeural', '+12%', '+0Hz'),
+    'nouveau': ('en-US-GuyNeural', '+10%', '-10Hz'), 'policier': ('en-US-ChristopherNeural', '+0%', '-6Hz'),
+    'rappeur': ('en-US-GuyNeural', '-5%', '-18Hz'), 'voleur': ('en-US-GuyNeural', '+5%', '-20Hz'),
 }
 if os.environ.get('VOIX_LANG') == 'en': VOIX.update(VOIX_EN)
 FF = imageio_ffmpeg.get_ffmpeg_exe()
