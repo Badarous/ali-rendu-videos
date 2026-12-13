@@ -174,7 +174,7 @@ const titre = (l1, l2, t0 = 0) => (t, ctx) => { t -= t0; if (t < 0) return; cons
 
 // ---------- chapitre 12 ----------
 // 12 La boîte en fer. Rokia reconnaît la photo du père, la boîte rouillée, la petite clé au fil rouge, la lettre, « demain, quatre heures. Et doucement ».
-const ex = (w, n = 1) => { let k = 0; for (const m of mots) if (m.t.toLowerCase().replace(/[.,!?…]/g, '') === w && ++k === n) return m.a; throw new Error('mot ' + w); };
+const ex = (w, n = 1) => { let k = 0; let j = 0; for (const m of (motsFr || mots)) { const t = m.t.toLowerCase(); if (t.normalize('NFC').startsWith(w)) j++; if (t.replace(/[.,!?…]/g, '') === w && ++k === n) return c(w, j); } throw new Error('mot ' + w); };
 const T = { trois: c('trois'), mat: c('matin'), balai: c('balai'), cest: c("c'est"), pleur: c('pleurer'), donne: c('donné'), lend: c('lendemain', 2), confiee: c('confiée'),
   fil: ex('fil'), billets: c('billets'), ma: ex('ma'), lu: ex('lu'), tendu: c('tendu'), dem: c('demain'), auj: c("aujourd'hui"), toi: c('toi', 2) };
 const AI = V(IN.x - .4, 0, IN.z - 1.4), RO = V(IN.x - .4, 0, IN.z + .9), MUR = V(IN.x - 1.4, 0, IN.z - 2.1);
