@@ -1,4 +1,4 @@
-# usage : python musique.py <dossier_episode> <secondes> [mystere|joyeux]
+# usage : python musique.py <dossier_episode> <secondes> [mystere|joyeux|danse] [couper=28.5-41]   (danse : 112 bpm, calé sur moteur/danse.js ; couper = silence)
 # Fabrique une musique de fond originale (aucun téléchargement, aucun droit d'auteur) -> musique.wav
 import sys, numpy as np, wave
 
@@ -25,7 +25,25 @@ def tone(f, length, kind='pad', vol=.1):
         env = np.exp(-t * 4.5)
     return s * env * vol
 
-t, b = 0.0, 0
+if style == 'danse':   # afro-dance 112 bpm : grosse caisse, claps, shaker, basse sautillante, petite mélodie de marimba
+    bpm, prog = 112, [[57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62]]; beat = 60 / bpm; rng = np.random.default_rng(4)
+    tt = np.arange(int(.3 * SR)) / SR
+    kick = np.sin(2 * np.pi * np.cumsum(48 + 120 * np.exp(-tt * 30)) / SR) * np.exp(-tt * 11) * .5
+    clap = np.diff(rng.normal(0, 1, tt.size + 1)) * np.exp(-tt * 26) * .11
+    shak = np.diff(rng.normal(0, 1, tt.size + 1)) * np.exp(-tt * 70) * .035
+    mel = [0, None, 7, 12, None, 7, 10, None, 12, None, 7, 5, None, 3, 5, None]
+    for k in range(int((dur + 1) / beat)):
+        t0 = k * beat; ch = prog[(k // 4) % 4]
+        add(kick, t0)
+        if k % 2: add(clap, t0)
+        for j in range(4): add(shak * (1.5 if j == 2 else 1), t0 + j * beat / 4)
+        for j, u in ((0, 0), (1.5, 12), (2.5, 7)): add(tone(note(ch[0] - 24 + u), .28, 'pluck', .22), t0 + j * beat / 4)
+        for j in (1, 2): add(tone(note(ch[j]), .22, 'pluck', .07), t0 + beat / 2)
+        for j in range(4):
+            m = mel[(k % 4) * 4 + j]
+            if m is not None: add(tone(note(69 + m), .5, 'pluck', .085), t0 + j * beat / 4)
+
+t, b = (dur + 2 if style == 'danse' else 0.0), 0
 while t < dur + 1:
     ch = prog[b % 4]
     for m in ch: add(tone(note(m - 12), bar + .6, 'pad', .05), t)
@@ -41,6 +59,8 @@ while t < dur + 1:
 out = out[: int(SR * dur)]
 fade = int(SR * 2); out[-fade:] *= np.linspace(1, 0, fade); out[: int(SR * .5)] *= np.linspace(0, 1, int(SR * .5))
 out = out / (np.abs(out).max() + 1e-9) * .8
+for a in sys.argv[4:]:
+    if a.startswith('couper='): x, y = map(float, a[7:].split('-')); out[int(x * SR):int(y * SR)] = 0
 with wave.open(f'{d}/musique.wav', 'wb') as w:
     w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((out * 32767).astype(np.int16).tobytes())
 print('musique.wav', round(dur, 1), 's', style)

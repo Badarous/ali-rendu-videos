@@ -187,6 +187,7 @@ function faceTex(skin, open, shut, emo = 'neutre') {
       c.fillStyle = '#fff'; c.fillRect(x + 6, ey + eh - 9, 2, 2); // reflet
       if (emo === 'joie') { c.fillStyle = skin; c.fillRect(x, ey + eh - 3, 13, 3); } // yeux plissés
     }
+    c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(29, 33, 6, 5); c.fillRect(27, 37, 10, 2); c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(28, 38, 2, 1); c.fillRect(34, 38, 2, 1);   // petit nez (Ali 14/12)
     c.fillStyle = '#5a2a1a';
     if (open) { const h = bouche === 'o' ? 12 : 9, w = bouche === 'o' ? 12 : 18; c.fillRect(32 - w / 2, 42, w, h); c.fillStyle = '#c0504d'; c.fillRect(32 - w / 2 + 2, 42 + h - 4, w - 4, 3); c.fillStyle = '#fff'; c.fillRect(32 - w / 2 + 2, 42, w - 4, 2); }
     else if (bouche === 'sourire') { c.fillRect(20, 42, 24, 8); c.fillRect(16, 39, 5, 5); c.fillRect(43, 39, 5, 5); c.fillStyle = '#fff'; c.fillRect(21, 42, 22, 3); c.fillStyle = '#c0504d'; c.fillRect(24, 47, 16, 2); }
@@ -201,7 +202,7 @@ function faceTex(skin, open, shut, emo = 'neutre') {
 //  barbe: couleur | lunettes: couleur | casquette: couleur | carrure: .85 (fin) … 1.3 (costaud) | bandes: couleur des bandes du jogging
 export function perso({ skin = '#c68a5a', shirt = 0x3a7bd5, pants = 0x2b2b3a, hair = 0x1a1110, stone = false, scale = 1, coiffure = 'court',
   tenue, capuche = false, chaussures, barbe, lunettes, casquette, carrure = 1, bandes = 0xffffff, logo,
-  robe, motif, motif2, col, ceinture, foulard, bonnet, ronde = false }) {   // ronde : tête et corps arrondis (Ali 12/12, prochaines vidéos)
+  robe, motif, motif2, col, ceinture, foulard, bonnet, ronde = false, articule = false }) {   // ronde : tête et corps arrondis (Ali 12/12, prochaines vidéos)
   const g = new THREE.Group(); scene.add(g); g.scale.setScalar(scale);
   const M = c => stone ? mat(0x9b978f) : ronde ? lisse(c) : mat(c);
   const box = (w, h, d, m, x, y, z, par) => { if (!ronde) return boxC(w, h, d, m, x, y, z, par);   // version arrondie des blocs du perso
@@ -220,12 +221,21 @@ export function perso({ skin = '#c68a5a', shirt = 0x3a7bd5, pants = 0x2b2b3a, ha
   const T = (!stone && motif) ? tissu(shirt, motif, motif2) : M(shirt);   // haut uni ou à motif (rayures | carreaux | wax | pois)
   const cw = carrure; box(1 * cw, 1.1, .5 * (cw > 1 ? 1 + (cw - 1) * .8 : 1), T, 0, 1.65, 0, g);
   const arm = x => { const p = new THREE.Group(); p.position.set(x * (cw + 1) / 2 + (cw - 1) * .1 * Math.sign(x), 2.15, 0); g.add(p);
+    if (articule) { const e = new THREE.Group(); e.position.y = -.48; p.add(e); p.e = e; box(.4, .62, .45, T, 0, -.22, 0, p); box(.37, .6, .42, T, 0, -.22, 0, e);   // coude
+      if (tenue === 'jogging') box(.39, .12, .44, M(0x111111), 0, -.46, 0, e); box(.3, .26, .34, hm, 0, -.6, .02, e); return p; }
     if (tenue === 'boubou' && !stone) { const m = new THREE.Mesh(new THREE.CylinderGeometry(.24, .42, 1.05, 16), T); m.position.y = -.45; m.castShadow = true; p.add(m); }   // manche large évasée
     else box(.4, 1.05, .45, T, 0, -.45, 0, p);
-    if (tenue === 'jogging') box(.42, .14, .47, M(shirt === 0x111111 ? 0x2a2a2a : 0x111111), 0, -.92, 0, p); return p; };   // poignet resserré
-  const leg = x => { const p = new THREE.Group(); p.position.set(x * cw, 1.1, 0); g.add(p); box(.45, 1.1, .48, M(pants), 0, -.55, 0, p);
+    if (tenue === 'jogging') box(.42, .14, .47, M(shirt === 0x111111 ? 0x2a2a2a : 0x111111), 0, -.92, 0, p);   // poignet resserré
+    if (ronde && !stone) box(.3, .24, .34, hm, 0, -1.06, .02, p);   // main (Ali 14/12 : plus de bras en brique sans main)
+    return p; };
+  const leg = x => { const p = new THREE.Group(); p.position.set(x * cw, 1.1, 0); g.add(p);
+    if (articule) { const e = new THREE.Group(); e.position.y = -.55; p.add(e); p.e = e; box(.45, .68, .48, M(pants), 0, -.25, 0, p); box(.42, .62, .45, M(pants), 0, -.22, 0, e);   // genou
+      if (tenue === 'jogging') for (const [q, l, y] of [[p, .55, -.25], [e, .5, -.2]]) box(.04, l, .1, M(bandes), x > 0 ? .225 : -.225, y, 0, q);
+      box(.48, .2, .64, M(chaussures ?? 0x2b2b2b), 0, -.45, .07, e); box(.5, .06, .66, M(0xf5f5f5), 0, -.53, .07, e); return p; }
+    box(.45, 1.1, .48, M(pants), 0, -.55, 0, p);
     if (tenue === 'jogging') { box(.04, 1.05, .1, M(bandes), x > 0 ? .23 : -.23, -.55, 0, p); box(.47, .14, .5, M(0x111111), 0, -1.02, 0, p); }   // bandes, bas resserré
-    if (chaussures != null) { box(.5, .2, .64, M(chaussures), 0, -1.0, .07, p); box(.52, .06, .66, M(0xf5f5f5), 0, -1.08, .07, p); }
+    const ch = chaussures ?? (ronde && !stone ? 0x2b2b2b : null);   // ronde : toujours des chaussures
+    if (ch != null) { box(.5, .2, .64, M(ch), 0, -1.0, .07, p); box(.52, .06, .66, M(0xf5f5f5), 0, -1.08, .07, p); }
     return p; };
   if (!stone && tenue === 'jogging') { // sweat à capuche : capuche (dans le dos ou sur la tête), cordons, poche kangourou
     if (capuche) { const C = M(shirt); box(1.04, .3, 1.02, C, 0, .55, -.02, head); box(.08, 1, 1.02, C, -.53, .1, -.02, head); box(.08, 1, 1.02, C, .53, .1, -.02, head); box(1.04, 1, .08, C, 0, .1, -.52, head); }
@@ -240,9 +250,16 @@ export function perso({ skin = '#c68a5a', shirt = 0x3a7bd5, pants = 0x2b2b3a, ha
     const J = (motif && (robe == null || robe === shirt || tenue === 'boubou')) ? tissu(robe ?? shirt, motif, motif2, 5) : (motif ? tissu(robe, motif, motif2, 5) : lisse(robe ?? shirt));
     const m = new THREE.Mesh(new THREE.CylinderGeometry(.52 * cw, (tenue === 'boubou' ? .95 : .78) * cw, 1.05, 24), J); m.position.y = .66; m.castShadow = true; g.add(m); }
   if (!stone && col != null) { const C = lisse(col); box(.74 * cw, .1, .56, C, 0, 2.17, 0, g); for (const x of [-.13, .13]) { const k = box(.2, .22, .04, C, x, 2.05, .26, g); k.rotation.z = x > 0 ? -.5 : .5; } }   // col de chemise
+  if (ronde && !stone && tenue !== 'jogging' && tenue !== 'boubou' && robe == null) {   // détails d'habits (Ali 14/12)
+    const fonce = c => { const k = new THREE.Color(c); k.multiplyScalar(.6); return lisse(k); };
+    if (col != null) for (const y of [1.95, 1.7, 1.45]) { const b = new THREE.Mesh(new THREE.SphereGeometry(.035, 10, 8), lisse(0xf5f5f5)); b.position.set(0, y, .27); g.add(b); }   // boutons
+    else box(.42, .07, .05, fonce(shirt), 0, 2.16, .25, g);   // encolure du t-shirt
+    if (ceinture == null) box(1.02 * cw, .09, .52, lisse(0x222222), 0, 1.14, 0, g);   // ceinture
+  }
   if (!stone && ceinture != null) box(1.04 * cw, .12, .54, lisse(ceinture), 0, 1.16, 0, g);
   if (!stone && bonnet != null) { const B = lisse(bonnet); const k = new THREE.Mesh(new THREE.CylinderGeometry(.47, .47, .3, 24), B); k.position.y = .55; head.add(k); }   // bonnet rond (kufi)
   const p = { g, head, la: arm(-.72), ra: arm(.72), ll: leg(-.25), rl: leg(.25), id: rnd() * 10, emo: 'neutre' };
+  if (articule) { const bu = new THREE.Group(); bu.position.y = 1.1; for (const o of [...g.children]) if (o !== p.ll && o !== p.rl) { o.position.y -= 1.1; bu.add(o); } g.add(bu); p.bu = bu; }   // buste qui se penche et tourne sur les hanches
   p.face = (open, shut) => { if (!stone) fm.map = getTex(p.emo, !!open, !!shut); };
   return p;
 }
@@ -263,16 +280,25 @@ function tissu(c, motif, c2 = 0xffffff, rep = 1) {   // rep : répétition autou
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep > 1 ? 1.4 : 1); return _tissus[k] = new THREE.MeshStandardMaterial({ map: t, roughness: .85 });
 }
 // coiffures rondes posées sur la tête (cube de .9) : calotte + chignon, boucles, queue, nattes, ou foulard noué
-function coiffureRonde(head, c, hair, fc, f2) {
+function coiffureRonde(head, c, hair, fc, f2) {   // refait le 14/12 (Ali : « tu fais mal les cheveux ») : coupe collée à la tête, plus de calotte en chapeau
   const H = c === 'foulard' ? (f2 != null ? tissu(fc, 'wax', f2, 2) : lisse(fc)) : lisse(hair);
-  const s = (r, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), H); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; head.add(m); return m; };
-  const cal = new THREE.Mesh(new THREE.SphereGeometry(.5, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), H); cal.scale.set(1.3, c === 'foulard' ? 1.05 : .72, 1.3); cal.position.y = .3; head.add(cal);
-  box(.93, .3, .2, H, 0, .1, -.4, head);   // nuque
-  if (c === 'chignon') s(.26, 0, .62, -.22);
-  if (c === 'frise') for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; s(.17, Math.cos(a) * .48, .42 + (i % 2) * .08, Math.sin(a) * .48 - .02); }
-  if (c === 'queue') s(.2, 0, .05, -.62, 1, 1.9, 1);
-  if (c === 'nattes') for (const x of [-.52, .52]) for (let j = 0; j < 4; j++) s(.11, x, .18 - j * .2, -.12);
-  if (c === 'foulard') { s(.22, .15, .78, -.05, 1.4, .8, 1); s(.16, -.12, .8, .05, 1.2, .8, 1); }   // nœud du foulard
+  const s = (r, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 12), H); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; head.add(m); return m; };
+  const rb = (w, h, d, r, x, y, z) => { const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 5, r), H); m.position.set(x, y, z); m.castShadow = true; head.add(m); return m; };
+  if (c === 'foulard') { const cal = new THREE.Mesh(new THREE.SphereGeometry(.5, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), H); cal.scale.set(1.3, 1.05, 1.3); cal.position.y = .3; head.add(cal);
+    box(.93, .3, .2, H, 0, .1, -.4, head); s(.22, .15, .78, -.05, 1.4, .8, 1); s(.16, -.12, .8, .05, 1.2, .8, 1); return; }
+  // base : dessus (ligne du front au-dessus des sourcils), arrière jusqu'à la nuque, petits côtés au-dessus des oreilles
+  rb(.96, .26, .96, .12, 0, .36, -.01);   // dessus
+  rb(.96, .62, .22, .1, 0, .12, -.39);    // arrière
+  for (const x of [-.47, .47]) rb(.08, .3, .5, .04, x, .2, -.18);   // côtés
+  if (c === 'frise') {   // petites boucles serrées sur tout le dessus (pas de grosses boules)
+    for (let i = 0; i < 7; i++) for (let k = 0; k < 7; k++) { const x = -.39 + i * .13, z = -.39 + k * .13; s(.085, x + (k % 2) * .03, .5 + ((i * 7 + k) % 3) * .015, z); }
+    for (let i = 0; i < 7; i++) s(.08, -.39 + i * .13, .34, .43);   // ligne du front
+    for (let i = 0; i < 7; i++) for (let k = 0; k < 3; k++) s(.08, -.39 + i * .13, .3 - k * .14, -.5);   // arrière
+  }
+  if (c === 'chignon') s(.25, 0, .6, -.25);
+  if (c === 'queue') s(.17, 0, .1, -.6, 1, 2, 1);
+  if (c === 'nattes') { box(.03, .02, .5, lisse(0x000000), 0, .495, .1, head);   // raie au milieu
+    for (const x of [-.5, .5]) for (let j = 0; j < 5; j++) s(.1 - j * .008, x, .2 - j * .16, -.14, 1, 1.25, 1); }
 }
 // ALI, le perso récurrent d'Ali (10/12) : toujours le même nom, reconnaissable dans toutes les vidéos :
 // jogging noir à bandes blanches, sweat à capuche, baskets blanches. o = options en plus (capuche: true, scale, emo…)
@@ -285,7 +311,7 @@ export function alive(p, t, mots, who) {
   p.face(w && ((t - w.a) % .2) < .12, shut);
 }
 export const speaking = (mots, who, t) => !!mots.find(m => m.who === who && t >= m.a && t < m.b + .05);
-export function rest(p) { p.emo = 'neutre'; p.face && p.face(false, false); p.la.rotation.set(0, 0, 0); p.ra.rotation.set(0, 0, 0); p.ll.rotation.set(0, 0, 0); p.rl.rotation.set(0, 0, 0); p.head.rotation.set(0, 0, 0); p.g.position.y = 0; }
+export function rest(p) { if (p.bu) { p.bu.rotation.set(0, 0, 0); p.bu.position.x = 0; for (const m of [p.la, p.ra, p.ll, p.rl]) m.e.rotation.set(0, 0, 0); } p.emo = 'neutre'; p.face && p.face(false, false); p.la.rotation.set(0, 0, 0); p.ra.rotation.set(0, 0, 0); p.ll.rotation.set(0, 0, 0); p.rl.rotation.set(0, 0, 0); p.head.rotation.set(0, 0, 0); p.g.position.y = 0; }
 // marche : bras et jambes en balancier (phase = temps * vitesse)
 export function walk(p, phase, amp = .7) {
   const s = Math.sin(phase * Math.PI * 2) * amp;
@@ -348,13 +374,28 @@ function signe() { ctx.save(); ctx.globalAlpha = .75; ctx.font = '44px AB'; ctx.
 // run({mots, shot, fin: ['PARTIE 2', 'DEMAIN'], tail: 1.6, before, over}) : window.frame(t) -> JPEG, window.END = durée
 // over(t, ctx) : dessin 2D par-dessus tout (écran noir d'accroche, carte de fin perso)
 // chunk : mots par sous-titre (1 = un mot à la fois, style « bête qui marche »)
+// ---------- look « cinéma » (Ali 21/12, style apexloop3) : halo sur ce qui brille + arrière-plan flou ----------
+// await cinema({bloom, flou}) dans scene.html ; focus(d) dans shot(t) = distance nette en mètres
+let composer = null, bokeh = null;
+export async function cinema({ bloom = 1.1, seuil = .82, rayon = .5, flou = .006 } = {}) {
+  const J = '/moteur/node_modules/three/examples/jsm/postprocessing/';
+  const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { BokehPass }, { OutputPass }] = await Promise.all(
+    ['EffectComposer', 'RenderPass', 'UnrealBloomPass', 'BokehPass', 'OutputPass'].map(f => import(J + f + '.js')));
+  composer = new EffectComposer(gl); composer.setSize(W, H);
+  composer.addPass(new RenderPass(scene, cam));
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), bloom, rayon, seuil));
+  if (flou) { bokeh = new BokehPass(scene, cam, { focus: 8, aperture: flou, maxblur: .012 }); composer.addPass(bokeh); }
+  composer.addPass(new OutputPass());
+}
+export const focus = d => { if (bokeh) bokeh.uniforms.focus.value = d; };
+
 export async function run({ mots, shot, fin = ['PARTIE 2', 'DEMAIN'], tail = 1.6, before, over, chunk = 3 }) {
   makeChunks(mots, chunk);
   const END = mots.at(-1).b + tail;
   await document.fonts.load('86px AB'); await document.fonts.load('44px PS');
   if (before) await before();
   window.END = END;
-  window.frame = t => { shot(t); gl.render(scene, cam); ctx.drawImage(gl.domElement, 0, 0); if (window.PROPRE) return out.toDataURL('image/jpeg', .92);   // --propre : image sans texte (couvertures)
+  window.frame = t => { shot(t); composer ? composer.render() : gl.render(scene, cam); ctx.drawImage(gl.domElement, 0, 0); if (window.PROPRE) return out.toDataURL('image/jpeg', .92);   // --propre : image sans texte (couvertures)
     subs(t); signe(); if (fin) endCard(t, END, ...fin); if (over) over(t, ctx); return out.toDataURL('image/jpeg', .92); };
   window.READY = true;
 }

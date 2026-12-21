@@ -80,6 +80,12 @@ try {
     if (args.includes('--propre')) await page.evaluate(() => { window.PROPRE = true; });
     for (const t of stills.split(',').map(Number)) fs.writeFileSync(path.join(dir, `t${t}_${W}x${H}.jpg`), await jpg(t));
     console.log('images dans', dir);
+  } else if (opt('--part')) {  // --part k/N : seulement la k-ième tranche des images, sans son (plusieurs machines en même temps ; --join recolle)
+    const [k, N] = opt('--part').split('/').map(Number), end = await page.evaluate(() => window.END), n = Math.ceil(end * fps);
+    const i0 = Math.floor(n * k / N), i1 = Math.floor(n * (k + 1) / N), outF = path.join(EP, `part_${String(k).padStart(2, '0')}.mp4`);
+    const ff = spawn(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-i', '-', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', '-preset', 'medium', outF], { stdio: ['pipe', 'inherit', 'inherit'] });
+    for (let i = i0; i < i1; i++) if (!ff.stdin.write(await jpg(i / fps))) await new Promise(r => ff.stdin.once('drain', r));
+    ff.stdin.end(); await new Promise(r => ff.on('close', r)); console.log('ok', outF, i0, i1);
   } else {
     const end = await page.evaluate(() => window.END), n = Math.ceil(end * fps), outF = path.join(EP, 'video.mp4');
     const music = path.join(EP, 'musique.wav'), hasMusic = fs.existsSync(music);
