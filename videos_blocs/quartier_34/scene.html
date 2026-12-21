@@ -128,7 +128,7 @@ function shot(t) {
     const k = k01(t, L[10], L[11]); CAM(L[10], 52, PX + lerp(-2, 2, k), lerp(2, 5, k), 12, PX, 3.5, -5);
   } else if (t < L[12]) { // le maire repart dans sa voiture noire, menottes aux poignets
     sky(.6, true); const k = k01(t, T.ME + 1.2, L[12]); voitMaire.visible = true; voitMaire.position.set(lerp(1, 30, k * k), 0, 6); voitMaire.rotation.y = 0;
-    if (t < T.ME + 1.2) { put(maire, -1, 7.4); faceTo(maire, 1, 6); maire.emo = 'triste'; maire.la.rotation.x = maire.ra.rotation.x = .45; maire.la.rotation.z = .3; maire.ra.rotation.z = -.3; maire.head.rotation.x = .3;
+    if (t < T.ME + 1.2) { put(maire, -1, 7.4); faceTo(maire, -4, 12); maire.emo = 'triste'; maire.la.rotation.x = maire.ra.rotation.x = .45; maire.la.rotation.z = .3; maire.ra.rotation.z = -.3; maire.head.rotation.x = .3;
       menottes.visible = t > T.ME; maire.g.updateWorldMatrix(true, true); menottes.position.copy(maire.g.localToWorld(V(0, 1.15, -.45))); menottes.rotation.y = maire.g.rotation.y;
       place(t, 4, false); gens.slice(0, 4).forEach(q => { faceTo(q, -1, 7.4); q.emo = 'colere'; }); CAM(L[11], 44, -6, 2.4, 13, 0, 1.4, 6); }
     else CAM(T.ME + 1.2, 48, -4, 2, 14, voitMaire.position.x, 1, 6);
