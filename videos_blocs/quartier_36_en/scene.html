@@ -1,0 +1,215 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<script type="importmap">{"imports":{"three":"/moteur/node_modules/three/build/three.module.js"}}</script>
+</head><body>
+<script type="module">
+import { ENSEIGNES as __ENS } from '/moteur/blocs.js';
+__ENS.splice(0, __ENS.length, 'AWA SHOP', 'PHARMACY', 'HAIR SALON', 'PHONES', 'BAKERY', 'RESTAURANT', 'TAILOR', 'GROCERY', 'CAFE', 'GARAGE', 'BANK', 'HOTEL');
+
+// « Dans mon quartier, tout le monde a un animal géant… sauf moi » (n°36, 22/12). Modèle cinema_02_tournoi : cinema() + focus(), styler, vfx, plans larges + plans macro sur la fourmi.
+import { THREE, scene, cam, camLight, look, box, cyl, sph, mat, sky, perso, ali, alive, walk, run, cinema, focus, ss, clamp01, lerp, V, setSeed, rnd,
+  ground, house, ville, sky_clouds, cloudsAt, noiseTex } from '/moteur/blocs.js';
+import { particules, onde, debris, glowMat } from '/moteur/vfx.js';
+import { styler } from '/moteur/style.js';
+setSeed(3612);
+const mots = await (await fetch('mots.json')).json();
+const L = []; for (const m of mots) if (L[m.l] === undefined) L[m.l] = m.a;
+const END = mots.at(-1).b;
+scene.fog.near = 30; scene.fog.far = 150;
+const amb = new THREE.AmbientLight(0xffffff, .5); scene.add(amb);
+const contre = new THREE.DirectionalLight(0xfff0dd, 1.3); contre.position.set(8, 14, -25); scene.add(contre);
+camLight.distance = 9; camLight.color.set(0xffd9b0); camLight.intensity = 1.2;
+
+// ================= décor =================
+const sol = ground([], 0xffffff); sol.material.map = noiseTex(0xb3a58f, 12); sol.material.map.repeat.set(.5, .5); sol.material.needsUpdate = true;
+const C = V(0, .03, 6), dalles = [];
+for (let x = -9; x <= 9; x += 1.2) for (let z = -3; z <= 11; z += 1.2) { const b = box(1.16, .06, 1.16, mat((Math.round(x / 1.2) + Math.round(z / 1.2)) % 2 ? 0xc9bba3 : 0xb8aa92), x + .6, .03, z + .6); if (Math.hypot(x + .6 - C.x, z + .6 - C.z) < 2.2) dalles.push(b); }
+box(.9, .07, .09, mat(0x111111), C.x, .05, C.z);   // la fente du trottoir
+house(0, -7, 0, 4, { sign: 'BANK', color: 0x2a5fb3, w: 7, h: 4.4 }); box(1.4, 2.2, .1, mat(0x4a3420), 0, 1.1, -5.45);
+house(-10, -2, 0, 2, { sign: 'HAIR SALON', color: 0xe84a8a, w: 4.5 });
+ville({ zones: [{ x: 0, z: 2, r: 13 }], R: 36, voitures: 3 }); sky_clouds(8);
+// le grill de Mamie
+const grill = new THREE.Group(); grill.position.set(3, 0, -3.5); scene.add(grill);
+box(1.6, .8, .8, mat(0x333333), 0, .4, 0, grill); const braise = box(1.4, .05, .6, glowMat(0xff5a1a, .4), 0, .82, 0, grill);
+const brochettes = []; for (let i = 0; i < 5; i++) { const b = new THREE.Group(); b.position.set(-.55 + i * .27, .9, 0); grill.add(b); cyl(.02, .8, mat(0xc9a36a), 0, 0, 0, b, 5).rotation.x = Math.PI / 2;
+  for (let j = 0; j < 3; j++) brochettes.push(box(.13, .13, .13, mat(j % 2 ? 0x8a3a1a : 0x3a7a2a), 0, 0, -.2 + j * .2, b)); }
+
+// ================= les animaux (tous regardent vers +x) =================
+function patte(g, x, z, h, w, c) { const p = new THREE.Group(); p.position.set(x, h, z); g.add(p); box(w, h, w, mat(c), 0, -h / 2, 0, p); return p; }
+function lionF() { const g = new THREE.Group(); scene.add(g); const O = 0xd9922e;
+  box(2.4, 1.1, 1.1, mat(O), 0, 1.5, 0, g); const pattes = [[.85, .35], [.85, -.35], [-.85, .35], [-.85, -.35]].map(([x, z]) => patte(g, x, z, 1, .34, O));
+  const tete = new THREE.Group(); tete.position.set(1.45, 2, 0); g.add(tete);
+  const criniere = box(1.1, 1.5, 1.5, mat(0x7a3e12), -.1, 0, 0, tete); box(.8, .85, .85, mat(O), .35, -.05, 0, tete); box(.25, .2, .3, mat(0x2a1a10), .78, -.12, 0, tete);
+  for (const z of [-.22, .22]) { box(.05, .16, .16, mat(0xffffff), .76, .15, z, tete); box(.06, .08, .08, mat(0x111111), .78, .15, z, tete); }
+  const queue = new THREE.Group(); queue.position.set(-1.2, 1.8, 0); g.add(queue); box(.12, .12, 1.2, mat(O), 0, 0, -.6, queue); box(.25, .25, .25, mat(0x7a3e12), 0, 0, -1.25, queue); queue.rotation.y = Math.PI / 2;
+  return { g, pattes, tete, criniere, queue }; }
+function elephantF() { const g = new THREE.Group(); scene.add(g); const G = 0x8d8f99;
+  box(3, 2.1, 2, mat(G), 0, 2.5, 0, g); const pattes = [[1, .6], [1, -.6], [-1, .6], [-1, -.6]].map(([x, z]) => patte(g, x, z, 1.5, .6, G));
+  const tete = new THREE.Group(); tete.position.set(1.9, 3, 0); g.add(tete); box(1.3, 1.5, 1.4, mat(G), 0, 0, 0, tete);
+  const oreilles = [-1, 1].map(s => { const o = new THREE.Group(); o.position.set(-.2, .1, s * .7); tete.add(o); box(.12, 1.4, 1.1, mat(0x7c7e88), 0, 0, s * .5, o); return o; });
+  for (const z of [-.3, .3]) { box(.05, .14, .14, mat(0xffffff), .66, .3, z, tete); box(.06, .07, .07, mat(0x111111), .68, .3, z, tete); box(.5, .1, .1, mat(0xf4efe6), .8, -.55, z * 1.4, tete); }
+  const trompe = []; let par = tete, px = .6, py = -.3;
+  for (let i = 0; i < 7; i++) { const s = new THREE.Group(); s.position.set(px, py, 0); par.add(s); const r = .22 - i * .02; box(r * 2, .5, r * 2, mat(G), 0, -.25, 0, s); trompe.push(s); par = s; px = 0; py = -.5; }
+  return { g, pattes, tete, oreilles, trompe }; }
+function dragonF() { const g = new THREE.Group(); scene.add(g); const D = 0x2e8b57;
+  box(2.6, 1.3, 1.3, mat(D), 0, 1.7, 0, g); box(2.2, .3, 1, mat(0xe8c56a), 0, 1.05, 0, g); const pattes = [[.9, .45], [.9, -.45], [-.9, .45], [-.9, -.45]].map(([x, z]) => patte(g, x, z, 1.1, .4, D));
+  const cou = []; let par = g, px = 1.3, py = 2;
+  for (let i = 0; i < 3; i++) { const s = new THREE.Group(); s.position.set(px, py, 0); par.add(s); box(.7, .55, .55, mat(D), .3, 0, 0, s); cou.push(s); par = s; px = .6; py = 0; }
+  const tete = new THREE.Group(); tete.position.set(.7, .1, 0); par.add(tete); box(1.1, .6, .7, mat(D), .3, 0, 0, tete); box(.5, .25, .5, mat(0x24704a), .75, -.2, 0, tete);
+  for (const z of [-.22, .22]) { box(.06, .14, .16, mat(0xffe14a, { emissive: 0xffb000, emissiveIntensity: .6 }), .5, .18, z, tete); const c = new THREE.Mesh(new THREE.ConeGeometry(.1, .45, 6), mat(0xf4efe6)); c.position.set(.05, .45, z); c.rotation.z = .5; tete.add(c); }
+  const ailes = [-1, 1].map(s => { const a = new THREE.Group(); a.position.set(-.1, 2.3, s * .6); g.add(a); box(1.6, .08, 2.2, mat(0x24704a, { side: THREE.DoubleSide }), 0, 0, s * 1.1, a); return a; });
+  const queue = []; par = g; px = -1.3; py = 1.7;
+  for (let i = 0; i < 4; i++) { const s = new THREE.Group(); s.position.set(px, py, 0); par.add(s); box(.7, .5 - i * .08, .5 - i * .08, mat(D), -.35, 0, 0, s); queue.push(s); par = s; px = -.7; py = 0; }
+  return { g, pattes, cou, tete, ailes, queue }; }
+function fourmiF() { const g = new THREE.Group(); scene.add(g); const N = mat(0x161616, { roughness: .35, metalness: .3, flatShading: false });
+  const corps = new THREE.Group(); g.add(corps); corps.scale.setScalar(.11);
+  sph(1.15, N, -1.7, 1.2, 0, corps, 2).scale.set(1.3, 1, 1); sph(.65, N, 0, 1.1, 0, corps, 2).scale.set(1.3, .9, .9); sph(.8, N, 1.35, 1.3, 0, corps, 2);
+  for (const z of [-.35, .35]) sph(.18, mat(0xffffff), 1.9, 1.55, z, corps, 1);
+  const pattes = []; for (const x of [-.45, 0, .45]) for (const s of [-1, 1]) { const p = new THREE.Group(); p.position.set(x, 1.05, s * .4); corps.add(p); box(.12, .12, 1.3, N, 0, 0, s * .6, p); box(.12, 1.1, .12, N, 0, -.5, s * 1.25, p); pattes.push(p); }
+  const antennes = [-1, 1].map(s => { const a = new THREE.Group(); a.position.set(1.8, 1.8, s * .25); corps.add(a); box(.08, 1.2, .08, N, 0, .6, 0, a); a.rotation.z = -.6; a.rotation.x = s * .4; return a; });
+  const cle = new THREE.Group(); corps.add(cle); cle.position.set(-.6, 2.3, 0); box(1.6, .25, .3, mat(0xf1c40f, { metalness: .8, roughness: .25, emissive: 0x8a6a00, emissiveIntensity: .5 }), 0, 0, 0, cle);
+  cyl(.5, .25, mat(0xf1c40f, { metalness: .8, roughness: .25 }), -1, 0, 0, cle, 12).rotation.x = Math.PI / 2; box(.25, .25, .5, mat(0xf1c40f), .7, -.2, 0, cle);
+  return { g, corps, pattes, antennes, cle }; }
+const lion = lionF(), elef = elephantF(), dragon = dragonF(), tank = fourmiF();
+const cleSol = new THREE.Group(); scene.add(cleSol); box(.32, .05, .06, mat(0xf1c40f, { metalness: .8, roughness: .25, emissive: 0x8a6a00, emissiveIntensity: .4 }), 0, 0, 0, cleSol); cyl(.08, .05, mat(0xf1c40f), -.2, 0, 0, cleSol, 10);
+const marche = (a, t, v = 6) => a.pattes.forEach((p, i) => p.rotation.z = Math.sin(t * v + (i % 2 ? 0 : Math.PI) + (i > 1 ? Math.PI : 0)) * .4);
+const fige = a => a.pattes.forEach(p => p.rotation.set(0, 0, 0));
+const place = (a, x, z, ry = 0, y = 0) => { a.g.visible = true; a.g.position.set(x, y, z); a.g.rotation.set(0, ry, 0); };
+
+// ================= effets =================
+const bouche = new THREE.Vector3(), dirFeu = new THREE.Vector3(), bout = new THREE.Vector3();
+let FEU = 0, LONG = 3, EAU = 0, ASP = 0, LARMES = 0;
+const flamme = particules(2200, { couleur: 0xff7a1a, taille: .32 }, (i, t, v, [a, b, c, d]) => { if (FEU <= 0 || i > 2200 * FEU) return false; const life = (t * 2.2 + a) % 1;
+  v.copy(bouche).addScaledVector(dirFeu, life * LONG).add(V((b - .5) * life * 1.4, (c - .5) * life * 1.2, (d - .5) * life * 1.4)); });
+const coeurFeu = particules(700, { couleur: 0xffe08a, taille: .2 }, (i, t, v, [a, b, c, d]) => { if (FEU <= 0 || i > 700 * FEU) return false; const life = (t * 2.6 + a) % 1;
+  v.copy(bouche).addScaledVector(dirFeu, life * LONG * .7).add(V((b - .5) * life * .6, (c - .5) * life * .5, (d - .5) * life * .6)); });
+const eau = particules(1500, { couleur: 0x8fd3ff, taille: .16 }, (i, t, v, [a, b, c, d]) => { if (EAU <= 0) return false; const life = (t * 1.1 + a) % 1;
+  v.set(bout.x - life * 8 + (b - .5) * life * 1.5, bout.y + life * 4 - life * life * 7.5 + (c - .5) * .3, bout.z + (d - .5) * life * 3); if (v.y < 0) v.y = 0; });
+const aspi = particules(900, { couleur: 0xb8aa92, taille: .14, additif: false }, (i, t, v, [a, b, c, d]) => { if (ASP <= 0) return false; const life = (t * 1.4 + a) % 1, r = 2.2 * (1 - life);
+  v.set(lerp(C.x + Math.cos(b * 6.283) * r, bout.x, life * life), lerp(.1 + c * .2, bout.y, life * life), lerp(C.z + Math.sin(b * 6.283) * r, bout.z, life * life)); });
+const lave = new THREE.Mesh(new THREE.CircleGeometry(1.8, 40), glowMat(0xff6a1a, 2, { transparent: true, opacity: 0 })); lave.rotation.x = -Math.PI / 2; lave.position.set(C.x, .08, C.z); scene.add(lave);
+const yeuxMaire = [new THREE.Vector3(), new THREE.Vector3()];
+const larmes = particules(240, { couleur: 0x6fc3ff, taille: .09 }, (i, t, v, [a, b, c]) => { if (!LARMES) return false; const life = (t * 1.8 + a) % 1, e = yeuxMaire[i % 2];
+  v.set(e.x + (b - .5) * .05 + (i % 2 ? -1 : 1) * life * .4, e.y - life * life * 1.6, e.z + .1 + life * .3); });
+const etincelles = particules(300, { couleur: 0xfff1a0, taille: .05 }, (i, t, v, [a, b, c]) => { const k = t - T_SORT; if (k < 0 || k > 1.4) return false; const ang = a * 6.283, sp = (.3 + b * .6) * Math.min(k, .5) * 2;
+  v.set(C.x + Math.cos(ang) * sp, .08 + c * .4 * (1 - k / 1.4), C.z + .2 + Math.sin(ang) * sp); });
+const T_SORT = lerp(L[12], L[13] ?? END, .78);
+const sortie = onde(C.x, .1, C.z + .25, { couleur: 0xfff1a0, rmax: 2.5, d: .5 });
+const confettis = particules(900, { couleur: 0xffffff, taille: .16 }, (i, t, v, [a, b, c, d]) => { const k = t - L[13]; if (k < 0) return false; v.set((a - .5) * 22, 9 - ((k * (2 + b * 2) + c * 9) % 9), (d - .5) * 14 + 2); });
+const Y1 = new THREE.Vector3(0, 1, 0);
+const laisse = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, 1, 5), mat(0xb3263a)); scene.add(laisse);
+const setLaisse = (a, b) => { laisse.visible = true; laisse.position.copy(a).lerp(b, .5); laisse.scale.y = a.distanceTo(b); laisse.quaternion.setFromUnitVectors(Y1, b.clone().sub(a).normalize()); };
+
+// ================= personnages =================
+const heros = styler(ali({ ronde: true, coiffure: 'frise', articule: true }), { tenue: 'gilet', veste: 0x1f2a44, echarpe: 0xb3263a, iris: '#5a3a1a' });
+const voisin = styler(perso({ shirt: 0xe84a8a, pants: 0x1a1a1a, skin: '#8d5a3b', ronde: true, articule: true, barbe: 0x1a1110 }), { cheveux: 'herisse', couleur: 0x1a1a1a, tenue: 'gilet', veste: 0x2a2a2a, iris: '#5a3a1a' });
+const brosse = new THREE.Group(); voisin.ra.add(brosse); box(.12, .5, .12, mat(0x8a5a2b), 0, -1.3, .1, brosse); box(.3, .14, .2, mat(0x222222), 0, -1.55, .1, brosse);
+const cousine = styler(perso({ shirt: 0xf1c40f, pants: 0x2a2a40, skin: '#6b4226', ronde: true, articule: true }), { cheveux: 'longs', couleur: 0x111111, tenue: 'robe', veste: 0xf1c40f, iris: '#5a3a1a', bandeau: 0xe84a8a });
+const mamie = perso({ skin: '#5a3520', shirt: 0x8e44ad, pants: 0x8e44ad, hair: 0xdddddd, coiffure: 'foulard', ronde: true, articule: true, lunettes: 0x222222 });
+const maire = styler(perso({ shirt: 0x1a1a1a, pants: 0x1a1a1a, hair: 0x222222, skin: '#8d5a3b', ronde: true, articule: true }), { tenue: 'uniforme', veste: 0x1a1a1a, echarpe: 0x2a5fb3, iris: '#5a3a1a' });
+const STY = [['meches', 0xc0501a, 'gilet', 0x3d2a1a], ['herisse', 0x1a1a1a, 'gilet', 0x1e6b3a], ['longs', 0x6b3a1a, 'robe', 0x2e8b57], ['iroquois', 0x2a8f5a, 'gilet', 0x444444], ['carre', 0x111111, 'uniforme', 0x1f3a6b], ['pointes', 0x5a3a1a, 'gilet', 0x6b1f3a]];
+const PE = ['#c68a5a', '#8d5a3b', '#f0c9a0', '#5a3520', '#6b4226', '#a0703c'];
+const voisins = STY.map(([c, hc, te, ve], i) => styler(perso({ shirt: ve, pants: 0x2a2a40, hair: hc, skin: PE[i], ronde: true, articule: true }), { cheveux: c, couleur: hc, tenue: te, veste: ve, iris: '#5a3a1a' }));
+const tous = [heros, voisin, cousine, mamie, maire, ...voisins];
+const animaux = [lion, elef, dragon];
+
+await cinema({ bloom: .5, seuil: .85, rayon: .8, flou: .008 });
+
+// ================= animation =================
+const pl = (p, x, z, ry = 0, y = 0) => { p.g.visible = true; p.g.position.set(x, y, z); p.g.rotation.set(0, ry, 0); };
+const sh = (t, a = .08) => V(Math.sin(t * 61) * a, Math.sin(t * 47) * a, 0);
+const L_ = i => L[i] ?? END;
+const main = (p, v) => p.ra.localToWorld(v.set(0, -1.15, 0));
+const hv = new THREE.Vector3();
+const foule = (t, joie, z0 = 2.5) => voisins.forEach((p, i) => { pl(p, -5 + i * 2, z0 + (i % 2) * 1.2, 0, Math.abs(Math.sin(t * 9 + i)) * .35 * joie); if (joie) { p.la.rotation.x = p.ra.rotation.x = -2.7 + Math.sin(t * 12 + i) * .3; } });
+const rire = (t, ps) => ps.forEach((p, i) => { p.g.position.y = Math.abs(Math.sin(t * 10 + i)) * .25; p.ra.rotation.x = -1.6; p.la.rotation.z = .5 + Math.sin(t * 14 + i) * .3; p.head.rotation.x = .25 + Math.sin(t * 16 + i) * .15; });
+function souffle(t, k) { dragon.g.updateMatrixWorld(true); dragon.tete.localToWorld(bouche.set(1, -.1, 0)); dragon.tete.localToWorld(dirFeu.set(2, -.1, 0)).sub(bouche).normalize(); }
+const over = (t, g) => { const W = g.canvas.width, H = g.canvas.height, d = t - T_SORT;
+  if (d >= 0 && d < .3) { g.fillStyle = `rgba(255,245,200,${(1 - d / .3) * .55})`; g.fillRect(0, 0, W, H); } };
+
+run({ mots, chunk: 1, over, fin: ["TANK!", "TAG SOMEONE WITH A TINY PET"], shot: t => {
+  const l = L.findLastIndex(a => a <= t), k = clamp01((t - L[Math.max(l, 0)]) / (L_(l + 1) - L[Math.max(l, 0)]));
+  tous.forEach(p => { p.g.visible = false; p.g.rotation.set(0, 0, 0); p.head.rotation.set(0, 0, 0); p.la.rotation.set(0, 0, 0); p.ra.rotation.set(0, 0, 0); p.ll.rotation.set(0, 0, 0); p.rl.rotation.set(0, 0, 0); });
+  animaux.forEach(a => { a.g.visible = false; fige(a); }); tank.g.visible = false; tank.cle.visible = false; cleSol.visible = false; laisse.visible = false; brosse.visible = false;
+  FEU = 0; EAU = 0; ASP = 0; LARMES = 0; lave.material.opacity = 0; dalles.forEach(d => d.visible = true);
+  alive(heros, t, mots, 'x'); sky(1); cloudsAt(t, 1);
+  // animaux vivants : queue, oreilles, ailes, antennes
+  lion.queue.rotation.x = Math.sin(t * 3) * .4; elef.oreilles.forEach((o, i) => o.rotation.x = (i ? 1 : -1) * Math.sin(t * 4) * .25);
+  dragon.ailes.forEach((a, i) => a.rotation.x = (i ? -1 : 1) * (.3 + Math.sin(t * 5) * .35)); dragon.queue.forEach((s, i) => s.rotation.y = Math.sin(t * 2.5 - i * .6) * .25);
+  elef.trompe.forEach((s, i) => s.rotation.z = Math.sin(t * 2 + i * .5) * .12);
+  tank.antennes.forEach((a, i) => a.rotation.z = -.6 + Math.sin(t * 9 + i * 2) * .25); tank.pattes.forEach((p, i) => p.rotation.y = 0);
+  braise.material.emissiveIntensity = .5 + Math.sin(t * 7) * .15;
+  const trotte = (s = 22) => tank.pattes.forEach((p, i) => p.rotation.y = Math.sin(t * s + i * 1.7) * .4);
+
+  // ---------- tout le monde a un animal géant ----------
+  if (l <= 0) { place(lion, lerp(-8, -3, k), 3, 0); marche(lion, t); pl(voisin, lerp(-8, -3, k) - .5, 4.6, Math.PI / 2); walk(voisin, t * 6);
+    place(elef, lerp(9, 6, k), -.5, Math.PI); marche(elef, t, 4); pl(cousine, lerp(9, 6, k), 1.6, -Math.PI / 2); walk(cousine, t * 6);
+    place(dragon, Math.cos(t * .6) * 7, -2 + Math.sin(t * .6) * 4, -t * .6 - Math.PI / 2, 8 + Math.sin(t * 2) * .4);
+    pl(heros, 0, 7.4, 0); place(tank, .2, 8.4, Math.PI / 2); trotte(); hv.set(0, 0, 0); heros.g.updateMatrixWorld(true); main(heros, hv); setLaisse(hv, tank.g.position.clone().add(V(0, .08, 0)));
+    if (k < .3) { const lx = lerp(-8, -3, k); look(V(lx + 3.5, 2.8, 10.5), V(lx + .3, 1.9, 3)); focus(8); } else if (k < .6) { look(V(5, 4.8, 11), V(5.5, 4, -.5)); focus(11); } else { heros.head.rotation.x = .45; look(V(1.3, 2.5, 11), V(0, 1.6, 7.4)); focus(3.8); } }
+  if (l === 1) { place(lion, -7, 0, 0); lion.criniere.scale.setScalar(1 + Math.sin(t * 8) * .06); lion.tete.rotation.z = .15; pl(voisin, -6.4, -1.3, 0); voisin.ra.rotation.x = -2.1 + Math.sin(t * 9) * .35; brosse.visible = true;
+    if (k < .5) { look(V(-4.5, 2.8, 8), V(-6.6, 1.9, 0)); focus(8); } else { look(V(-3.1, 2.3, 1.7), V(-5.6, 2, 0)); focus(3.2); } }
+  if (l === 2) { place(elef, 6.5, 0, 0); elef.trompe.forEach((s, i) => s.rotation.z = i < 4 ? .55 : .3); elef.g.updateMatrixWorld(true); elef.trompe[6].localToWorld(bout.set(0, -.5, 0)); EAU = 1;
+    voisins.slice(0, 4).forEach((p, i) => { pl(p, -1 + i * 1.3, 1 + (i % 2), 0, Math.abs(Math.sin(t * 9 + i)) * .5); p.la.rotation.x = p.ra.rotation.x = -2.8; });
+    pl(cousine, 5, 2.6, 0); cousine.ra.rotation.x = -2.6;
+    if (k < .55) { look(V(3.5, 3.4, 13.5), V(5, 3, 0)); focus(13); } else { look(V(.6, 1.8, 6.5), V(.8, 2, 1)); focus(5); } }
+  if (l === 3) { place(dragon, 6.5, -3.5, Math.PI); dragon.cou.forEach((s, i) => s.rotation.z = i === 0 ? .2 : -.35); souffle(t, k); FEU = .35; LONG = 2.6;
+    pl(mamie, 2.6, -2.2, 0); mamie.ra.rotation.x = k > .5 ? -2.7 : -.9; mamie.head.rotation.y = .4; brochettes.forEach((b, i) => b.material.color.setHex(k > .4 ? 0x5a2a10 : (i % 3 === 1 ? 0x3a7a2a : 0x8a3a1a)));
+    if (k < .5) { look(V(4.2, 3.2, 4.5), V(4.5, 1.8, -3.5)); focus(8); } else { look(V(3.3, 2.5, 1.6), V(2.8, 2, -2.2)); focus(3.8); } }
+  // ---------- moi, j'ai une fourmi ----------
+  if (l === 4) { pl(heros, -.3, 6.6, 0); place(tank, 0, 7.7, -.4); trotte(14); heros.g.updateMatrixWorld(true); main(heros, hv); setLaisse(hv, tank.g.position.clone().add(V(0, .08, 0)));
+    look(V(.75 - k * .15, .25, 9 - k * .2), V(0, .12, 7.7)); focus(lerp(1.5, 1.25, k)); }
+  if (l === 5) { const hx = lerp(-3, 1.5, k); pl(heros, hx, 7.2, Math.PI / 2); walk(heros, t * 5); place(tank, hx + 1.1, 7.6, 0); trotte(); heros.g.updateMatrixWorld(true); main(heros, hv); setLaisse(hv, tank.g.position.clone().add(V(0, .08, 0)));
+    voisins.slice(0, 4).forEach((p, i) => pl(p, -3 + i * 1.6, 3.6, 0)); rire(t, voisins.slice(0, 4));
+    const lx = lerp(8, -6, k); place(lion, lx, 7.6, Math.PI); marche(lion, t);
+    if (k < .45) { look(V(hx + 2.2, 2.4, 14), V(hx, 1.6, 6)); focus(8); } else { look(V(hx + 1.1 + .9, .35, 9.8), V(hx + 1.1, .5, 7.6)); focus(2.3); } }
+  // ---------- la clé tombe ----------
+  if (l === 6) { const mz = lerp(-4, 4.8, Math.min(k * 1.6, 1)); pl(maire, -.4, mz, 0); if (k < .62) walk(maire, t * 6);
+    cleSol.visible = true;
+    if (k < .4) { maire.g.updateMatrixWorld(true); main(maire, hv); cleSol.position.copy(hv); maire.ra.rotation.x = -.4; }
+    else { const q = ss((k - .4) / .3); cleSol.position.set(lerp(-.2, C.x, q), lerp(1, .06, Math.min(1, q * 1.4)) - (k > .72 ? (k - .72) * .6 : 0), lerp(mz + .4, C.z, q)); cleSol.rotation.y = q * 9; cleSol.visible = k < .8; maire.la.rotation.x = maire.ra.rotation.x = k > .7 ? -2.6 : 0; }
+    if (k < .5) { look(V(2.6, 2.6, 11), V(0, 1.6, 4)); focus(7); } else { look(V(.45, .75, 7.25), V(0, .05, 6)); focus(1.5); } }
+  if (l === 7) { pl(maire, -.4, 4.8, Math.PI); maire.la.rotation.x = maire.ra.rotation.x = -2.8;
+    foule(t, 0, 3); voisins.forEach((p, i) => { p.g.rotation.y = Math.PI; p.la.rotation.x = p.ra.rotation.x = i % 2 ? -2.8 : 0; p.head.rotation.y = Math.sin(t * 3 + i) * .3; });
+    pl(mamie, 2, 5.4, Math.PI); mamie.la.rotation.x = mamie.ra.rotation.x = -2.9; mamie.head.rotation.y = Math.sin(t * 6) * .4;
+    look(V(0, 4.2, 15), V(0, 3.4, -5)); focus(14); }
+  // ---------- le lion, l'éléphant, le dragon ----------
+  if (l === 8) { place(lion, -1.95, C.z - .1, 0); lion.pattes[0].rotation.z = -.9 + Math.sin(t * 12) * .12; lion.tete.rotation.z = -.35; lion.g.rotation.z = -.12;
+    look(V(1.1, .85, 8.6), V(-.3, .55, 6)); focus(2.9); }
+  if (l === 9) { place(elef, 4.6, C.z - .3, Math.PI); elef.trompe.forEach((s, i) => s.rotation.z = (i < 3 ? -.25 : -.05) + Math.sin(t * 10 + i) * .04); elef.g.updateMatrixWorld(true); elef.trompe[6].localToWorld(bout.set(0, -.5, 0)); ASP = 1;
+    dalles.forEach((d, i) => d.visible = t < L[9] + .5 + i * .07 || Math.hypot(d.position.x - C.x, d.position.z - C.z) < .4);
+    pl(cousine, 7, 4, -.6); cousine.la.rotation.x = cousine.ra.rotation.x = -2.6;
+    if (k < .55) { look(V(.5, 2.8, 13.5), V(3, 1.9, 5.7)); focus(9); } else { look(V(.2, 1.2, 9.4), V(2.2, 1.2, 6)); focus(4); } }
+  if (l >= 9) dalles.forEach(d => { if (l > 9) d.visible = Math.hypot(d.position.x - C.x, d.position.z - C.z) < .4; });
+  if (l === 10) { place(dragon, -5.2, C.z, 0); dragon.cou.forEach((s, i) => s.rotation.z = i === 0 ? -.1 : -.32); souffle(t, k); FEU = 1; LONG = 5.2;
+    lave.material.opacity = ss(k * 2) * .9; lave.scale.setScalar(.5 + ss(k * 1.5));
+    pl(maire, 2, 3.2, -.2); maire.g.updateMatrixWorld(true); maire.head.localToWorld(yeuxMaire[0].set(-.2, .1, .5)); maire.head.localToWorld(yeuxMaire[1].set(.2, .1, .5)); LARMES = 1;
+    maire.la.rotation.x = -2.2; maire.head.rotation.x = Math.sin(t * 10) * .08;
+    if (k < .6) { look(V(0, 3.4, 15).add(sh(t, .08)), V(-1, 1.6, 5)); focus(10); } else { look(V(2.5, 2.5, 6.2), V(2, 2.3, 3.2)); focus(3); } }
+  else lave.scale.setScalar(1);
+  if (l > 10 && l < 13) { lave.material.opacity = .5 * (1 - ss((t - L[11]) / 2)); }
+  // ---------- vas-y, ma grande ----------
+  if (l === 11) { pl(heros, .1, 8, Math.PI, -.55); heros.ll.rotation.x = heros.rl.rotation.x = -1.4; heros.ra.rotation.x = -.9; heros.head.rotation.x = .5;
+    place(tank, lerp(.25, .05, k), lerp(7, 6.35, k), -Math.PI / 2); trotte(18);
+    look(V(1.9, .7, 6.2), V(0, .3, 6.9)); focus(2.1); }
+  if (l === 12) { pl(heros, .1, 8, Math.PI, -.55); heros.ll.rotation.x = heros.rl.rotation.x = -1.4; heros.head.rotation.x = .5;
+    if (t < L[12] + .5) { place(tank, 0, lerp(6.35, 6.05, (t - L[12]) / .5), -Math.PI / 2); trotte(18); }
+    else if (t >= T_SORT) { place(tank, 0, lerp(6.05, 6.4, ss((t - T_SORT) / .6)), Math.PI / 2, 0); tank.cle.visible = true; trotte(16); }
+    sortie.at(t, T_SORT); etincelles.at(t);
+    look(V(.75, .26, 6.9), V(0, .07, 6.05)); focus(1.15); }
+  else sortie.at(t, 1e9);
+  // ---------- la rue crie, le lion s'évanouit ----------
+  if (l === 13) { foule(t, 1, 3.5); pl(heros, 0, 7, 0); heros.la.rotation.x = heros.ra.rotation.x = -2.7; place(tank, .35, 7.4, 0); tank.cle.visible = true;
+    pl(mamie, 2.5, 4.6, 0, Math.abs(Math.sin(t * 8)) * .3); mamie.la.rotation.x = mamie.ra.rotation.x = -2.8; pl(maire, -2.4, 5, 0, Math.abs(Math.sin(t * 7)) * .3); maire.ra.rotation.x = -2.8;
+    place(lion, -6, 6, .3); lion.g.rotation.x = ss(k * 2) * Math.PI / 2; lion.g.position.y = ss(k * 2) * .6;
+    if (k < .5) { look(V(0, 4.5, 16), V(0, 2.4, 4)); focus(12); } else { look(V(-3.6, 1.6, 9.5), V(-6, 1, 6)); focus(4); } }
+  confettis.at(t);
+  // ---------- tout le monde veut une fourmi ----------
+  if (l === 14) { voisins.forEach((p, i) => { pl(p, -5 + i * 2, 3 + (i % 2) * 1.2, 0, -.55); p.ll.rotation.x = p.rl.rotation.x = -1.3; p.head.rotation.x = .6; p.ra.rotation.x = -.7; });
+    pl(heros, 0, 6.5, 0); heros.g.updateMatrixWorld(true); const tr = heros.bu || heros.g; tr.localToWorld(hv.set(.36, (heros.bu ? -1.1 : 0) + 2.28, 0)); place(tank, hv.x, hv.z, Math.PI / 2, hv.y); tank.cle.visible = true; trotte(6);
+    place(lion, -7.5, 5, .5); place(elef, 8, 1, Math.PI + .4); place(dragon, 7, -5, Math.PI + .6);
+    if (k < .5) { look(V(0, 4, 17), V(0, 2.2, 3)); focus(12); } else { look(V(1.6, 2.6, 8.4), V(.3, 2.3, 6.5)); focus(2.2); } }
+  tous.forEach(p => p.vent?.(t));
+  flamme.at(t); coeurFeu.at(t); eau.at(t); aspi.at(t); larmes.at(t); if (l !== 12) etincelles.at(t);
+} });
+</script></body></html>
