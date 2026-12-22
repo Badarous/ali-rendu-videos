@@ -1,0 +1,213 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<script type="importmap">{"imports":{"three":"/moteur/node_modules/three/build/three.module.js"}}</script>
+</head><body>
+<script type="module">
+import { ENSEIGNES as __ENS } from '/moteur/blocs.js';
+__ENS.splice(0, __ENS.length, 'AWA SHOP', 'PHARMACY', 'HAIR SALON', 'PHONES', 'BAKERY', 'RESTAURANT', 'TAILOR', 'GROCERY', 'CAFE', 'GARAGE', 'BANK', 'HOTEL');
+
+// « Dans mon quartier, tout le monde sait voler… sauf moi » (n°35, 22/12). Modèle cinema_02_tournoi : cinema() + focus(), styler, vfx, plans larges.
+// Retour au format « sauf moi » (le plus aimé : 10-15 j'aime / 100 vues).
+import { THREE, scene, cam, camLight, look, box, cyl, sph, mat, sky, perso, ali, alive, walk, run, cinema, focus, ss, clamp01, lerp, V, setSeed, rnd,
+  ground, tree, ville, immeuble, sky_clouds, cloudsAt, noiseTex } from '/moteur/blocs.js';
+import { particules, eclair, onde, debris, trainee, glowMat } from '/moteur/vfx.js';
+import { styler } from '/moteur/style.js';
+setSeed(3512);
+const mots = await (await fetch('mots.json')).json();
+const L = []; for (const m of mots) if (L[m.l] === undefined) L[m.l] = m.a;
+const END = mots.at(-1).b;
+scene.fog.near = 30; scene.fog.far = 150;
+const amb = new THREE.AmbientLight(0xffffff, .5); scene.add(amb);
+const contre = new THREE.DirectionalLight(0xfff0dd, 1.3); contre.position.set(8, 14, -25); scene.add(contre);
+camLight.distance = 9; camLight.color.set(0xffd9b0);
+
+// ================= décor : le quartier =================
+const sol = ground([], 0xffffff); sol.material.map = noiseTex(0xb3a58f, 12); sol.material.map.repeat.set(.5, .5); sol.material.needsUpdate = true;
+for (let x = -9; x <= 9; x += 1.5) for (let z = -5; z <= 11; z += 1.5) box(1.45, .05, 1.45, mat((x + z) % 3 ? 0xc9bba3 : 0xb8aa92), x, .02, z);
+ville({ zones: [{ x: 0, z: 2, r: 13 }], R: 36, voitures: 3 }); sky_clouds(8);
+// l'immeuble du boulanger (fenêtre du 3e étage) avec l'antenne sur le toit
+immeuble(0, -9, 0, 4, { etages: 4, w: 6, color: 0xe8b04a });
+const FEN = V(1.2, 5.3, -7.2);
+const fen = box(1.1, 1.2, .1, glowMat(0xfff1c2, .5), FEN.x, FEN.y, FEN.z + .05);
+cyl(.06, 3, mat(0x555555), 2, 7.9, -9, null, 6); for (let i = 0; i < 3; i++) box(1.4 - i * .3, .06, .06, mat(0x555555), 2, 8.4 + i * .6, -9);
+const ANT = V(2, 9.2, -9);
+// l'escalier de l'école (900 marches, on en voit 16)
+const marches = new THREE.Group(); scene.add(marches);
+for (let i = 0; i < 16; i++) box(1.6, (i + 1) * .4, .62, mat(i % 2 ? 0x9a8f80 : 0x8d8274), 10, (i + 1) * .2, 5.5 - i * .62, marches);
+box(.1, 7, .1, mat(0x5a4a3a), 9.1, 3.5, .5); box(.1, 7, .1, mat(0x5a4a3a), 10.9, 3.5, .5);
+// le poteau (le boulanger s'y accroche, puis tout le monde y est attaché)
+const PX = -6, PZ = 3; cyl(.14, 5.4, mat(0x2c3e50), PX, 2.7, PZ, null, 10); sph(.25, mat(0xfff3c4, { emissive: 0xffd36b, emissiveIntensity: 1.2 }), PX, 5.5, PZ, null, 1);
+const TOPP = V(PX, 5.2, PZ);
+// l'arbre de Mamie
+const AX0 = 7, AZ0 = 9; cyl(.35, 4, mat(0x6b4423), AX0, 2, AZ0, null, 8); const feuillage = sph(2.2, mat(0x3f8f3a), AX0, 5, AZ0, null, 1);
+// la corde à linge de maman (deux piquets, des habits)
+for (const x of [-3, 3]) cyl(.07, 2.4, mat(0x6b4423), x, 1.2, 1, null, 6);
+const linge = []; for (const [x, c] of [[-1.8, 0xe74c3c], [-.6, 0x2980b9], [.6, 0xf1c40f], [1.8, 0x27ae60]]) linge.push(box(.7, .8, .04, mat(c, { side: THREE.DoubleSide }), x, 1.85, 1));
+// le nuage de ma sœur
+const nuage = new THREE.Group(); scene.add(nuage);
+for (const [x, y, z, r] of [[0, 0, 0, 1.1], [1, .1, .2, .9], [-1, .05, -.1, .9], [.4, .5, 0, .8], [-.5, .4, .2, .7]]) sph(r, mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: .25 }), x, y, z, nuage, 2);
+// les oiseaux (vexés)
+const oiseaux = []; for (let i = 0; i < 5; i++) { const g = new THREE.Group(); scene.add(g); box(.5, .22, .22, mat(0x2c2c34), 0, 0, 0, g); box(.14, .1, .16, mat(0xf1a020), .3, 0, 0, g);
+  const a1 = new THREE.Group(), a2 = new THREE.Group(); g.add(a1, a2); box(.2, .04, .5, mat(0x3a3a44), 0, 0, .25, a1); box(.2, .04, .5, mat(0x3a3a44), 0, 0, -.25, a2); oiseaux.push({ g, a1, a2 }); }
+// nuages d'orage
+const orage = new THREE.Group(); scene.add(orage);
+for (let i = 0; i < 18; i++) sph(4 + rnd() * 3, mat(0x3a3d4a), (rnd() - .5) * 70, 0, (rnd() - .5) * 50 - 10, orage, 1);
+const foudre = eclair(V(-14, 26, -20), V(-10, 9, -16), { couleur: 0xd9e4ff });
+// vent : traînées et feuilles
+let VENT = 0;
+const souffle = particules(1400, { couleur: 0xe6edf5, taille: .09 }, (i, t, v, [a, b, c]) => { if (VENT <= 0 || i > 1400 * VENT) return false; v.set(((a * 90 + t * (30 + b * 20)) % 90) - 45, .3 + b * 12, (c - .5) * 40); });
+const feuilles = particules(500, { couleur: 0x6a9a3a, taille: .22, additif: false }, (i, t, v, [a, b, c]) => { if (VENT <= 0 || i > 500 * VENT) return false; v.set(((a * 90 + t * 18) % 90) - 45, 1 + b * 8 + Math.sin(t * 5 + i) * .6, (c - .5) * 30); });
+// BOUM : onde + poussière
+const boum1 = onde(0, .15, 5, { couleur: 0xfff1c2, rmax: 6, d: .6 }), poussiere1 = debris(18, 0, .3, 5, { couleur: 0xc9bba3, force: 5, taille: .3 });
+const boum2 = onde(0, .15, 5, { couleur: 0xfff1c2, rmax: 8, d: .7 }), poussiere2 = debris(18, 0, .3, 5, { couleur: 0xc9bba3, force: 6, taille: .3 });
+// cordes qui se mettent à jour chaque image
+const Y1 = new THREE.Vector3(0, 1, 0);
+function corde(c = 0xe8dcc0) { const m = new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, 1, 6), mat(c)); m.visible = false; scene.add(m);
+  return { m, set(a, b) { m.visible = true; m.position.copy(a).lerp(b, .5); m.scale.y = a.distanceTo(b); m.quaternion.setFromUnitVectors(Y1, b.clone().sub(a).normalize()); } }; }
+const cordes = Array.from({ length: 10 }, () => corde());
+
+// ================= personnages =================
+const heros = styler(ali({ ronde: true, coiffure: 'frise', articule: true }), { tenue: 'gilet', veste: 0x1f2a44, echarpe: 0xb3263a, iris: '#5a3a1a' });
+const boul = styler(perso({ shirt: 0xf4f1ea, pants: 0xf4f1ea, skin: '#8d5a3b', ronde: true, articule: true, barbe: 0x1a1110 }), { tenue: 'gilet', veste: 0xf4f1ea, iris: '#5a3a1a' });
+{ const t = boul.head; cyl(.42, .5, mat(0xffffff), 0, .85, 0, t, 14); sph(.48, mat(0xffffff), 0, 1.15, 0, t, 1); }   // toque
+const pain = new THREE.Group(); scene.add(pain); cyl(.12, 1.1, mat(0xd99a4a), 0, 0, 0, pain, 8); pain.children[0].rotation.z = Math.PI / 2;
+const soeur = styler(perso({ shirt: 0xe84a8a, pants: 0x2a2a40, skin: '#6b4226', ronde: true, articule: true, scale: .78 }), { cheveux: 'longs', couleur: 0x111111, tenue: 'robe', veste: 0xe84a8a, iris: '#5a3a1a', bandeau: 0xf1c40f });
+const cahier = new THREE.Group(); soeur.ra.add(cahier); box(.5, .04, .7, mat(0x2980b9), 0, -1.2, .35, cahier);
+const mamie = perso({ skin: '#5a3520', shirt: 0x8e44ad, pants: 0x8e44ad, hair: 0xdddddd, coiffure: 'foulard', ronde: true, articule: true, lunettes: 0x222222 });
+const sac = new THREE.Group(); mamie.la.add(sac); box(.55, .45, .25, mat(0xc0392b), 0, -1.45, .1, sac); box(.06, .3, .06, mat(0x7a2020), 0, -1.1, .1, sac);
+const maire = styler(perso({ shirt: 0x1a1a1a, pants: 0x1a1a1a, hair: 0x222222, skin: '#8d5a3b', ronde: true, articule: true }), { tenue: 'uniforme', veste: 0x1a1a1a, echarpe: 0x2a5fb3, iris: '#5a3a1a' });
+const medaille = cyl(.22, .06, mat(0x7d7d85, { metalness: .5, roughness: .4 }), 0, 0, 0, null, 18); medaille.rotation.x = Math.PI / 2;
+const STY = [['meches', 0xc0501a, 'gilet', 0x3d2a1a], ['herisse', 0x1a1a1a, 'gilet', 0x1e6b3a], ['longs', 0x6b3a1a, 'robe', 0x2e8b57], ['iroquois', 0x2a8f5a, 'gilet', 0x444444], ['carre', 0x111111, 'uniforme', 0x1f3a6b], ['pointes', 0x5a3a1a, 'gilet', 0x6b1f3a]];
+const PE = ['#c68a5a', '#8d5a3b', '#f0c9a0', '#5a3520', '#6b4226', '#a0703c'];
+const voisins = STY.map(([c, hc, te, ve], i) => styler(perso({ shirt: ve, pants: 0x2a2a40, hair: hc, skin: PE[i], ronde: true, articule: true }), { cheveux: c, couleur: hc, tenue: te, veste: ve, iris: '#5a3a1a' }));
+const volants = [boul, soeur, mamie, ...voisins];
+const tous = [heros, maire, ...volants];
+const hist = volants.map(() => []), trOn = volants.map(() => false);
+const traines = volants.map((p, i) => trainee(tt => { const h = hist[i]; for (let j = h.length - 1; j >= 0; j--) if (h[j].t <= tt + 1e-6) return h[j].p; return h[0]?.p || V(0, -99, 0); }, { couleur: [0xfff1c2, 0xffb3d9, 0xd9b3ff, 0xb3e6ff, 0xc2ffc2, 0xffe0b3, 0xffffff, 0xffc2c2, 0xc2d9ff][i], n: 18 }));
+
+await cinema({ bloom: .5, seuil: .85, rayon: .8, flou: .008 });
+
+// ================= animation =================
+const pl = (p, x, y, z, ry = 0) => { p.g.visible = true; p.g.position.set(x, y, z); p.g.rotation.set(0, ry, 0); };
+const sh = (t, a = .08) => V(Math.sin(t * 61) * a, Math.sin(t * 47) * a, 0);
+const L_ = i => L[i] ?? END;
+const T_BOUM1 = lerp(L[4], L_(5), .72), T_BOUM2 = END - .55;
+// vol « super-héros » : un bras devant, corps penché, jambes qui battent
+function vole(p, t, i, pench = .9) { p.g.rotation.x = pench; p.ra.rotation.x = -2.9; p.la.rotation.x = -.3 + Math.sin(t * 6 + i) * .2; p.ll.rotation.x = Math.sin(t * 8 + i) * .3; p.rl.rotation.x = -Math.sin(t * 8 + i) * .3; }
+// emporté par le vent : à plat, tout bat
+function claque(p, t, i) { p.g.rotation.z = Math.PI / 2 - .15; p.la.rotation.z = Math.sin(t * 14 + i) * .6; p.ll.rotation.x = Math.sin(t * 16 + i) * .5; p.rl.rotation.x = -Math.sin(t * 16 + i) * .5; p.head.rotation.y = Math.sin(t * 9 + i) * .3; }
+const main = (p, v) => p.ra.localToWorld(v.set(0, -1.15, 0));
+const over = (t, g) => { const W = g.canvas.width, H = g.canvas.height;
+  for (const f of [T_BOUM1, T_BOUM2]) { const d = t - f; if (d >= 0 && d < .25) { g.fillStyle = `rgba(255,255,255,${(1 - d / .25) * .6})`; g.fillRect(0, 0, W, H); } }
+  const fd = t - (L[7] + (L_(8) - L[7]) * .75); if (fd > 0 && fd < .2) { g.fillStyle = `rgba(220,230,255,${(1 - fd / .2) * .7})`; g.fillRect(0, 0, W, H); }
+  if (t > L[7] && t < L_(14)) { g.fillStyle = 'rgba(10,15,35,.18)'; g.fillRect(0, 0, W, H); } };
+const hv = new THREE.Vector3();
+
+run({ mots, chunk: 1, over, fin: ["BOOM!", "TAG SOMEONE WHO'S SCARED OF THE WIND"], shot: t => {
+  const l = L.findLastIndex(a => a <= t), k = clamp01((t - L[Math.max(l, 0)]) / (L_(l + 1) - L[Math.max(l, 0)]));
+  tous.forEach(p => { p.g.visible = false; p.g.rotation.set(0, 0, 0); p.head.rotation.set(0, 0, 0); p.la.rotation.set(0, 0, 0); p.ra.rotation.set(0, 0, 0); p.ll.rotation.set(0, 0, 0); p.rl.rotation.set(0, 0, 0); });
+  trOn.fill(false); cordes.forEach(c => c.m.visible = false); pain.visible = false; cahier.visible = false; sac.visible = false; medaille.visible = false; nuage.visible = false; oiseaux.forEach(o => o.g.visible = false);
+  alive(heros, t, mots, 'x');
+  const tempete = l >= 7 && l <= 13;
+  VENT = tempete ? (l === 7 ? ss(k * 1.5) : 1) : l === 15 ? .8 : 0;
+  sky(tempete ? (l === 7 ? lerp(1, .3, ss(k * 1.4)) : .3) : 1); cloudsAt(t, tempete ? 0 : 1);
+  orage.visible = tempete; orage.position.set(Math.sin(t * .2) * 3, tempete ? lerp(40, 22, l === 7 ? ss(k * 1.5) : 1) : 60, 0);
+  amb.intensity = tempete ? .35 : .5; contre.intensity = tempete ? .6 : 1.3; camLight.intensity = tempete ? 2.2 : 1.2;
+  foudre.at(t, l === 7 && k > .72 && k < .82);
+  feuillage.position.x = AX0 + (tempete ? Math.sin(t * 7) * .35 : 0); linge.forEach((m, i) => m.rotation.x = tempete || l === 15 ? -1.1 + Math.sin(t * 15 + i) * .3 : Math.sin(t * 2 + i) * .08);
+  fen.material.emissiveIntensity = tempete ? 1.2 : .5;
+  // les volants qui tournent au-dessus du quartier (lignes 0, 1, 2, 6)
+  const ronde = ps => ps.forEach((p, i) => { const a = t * .5 + i * 1.3, r = 7 + (i % 3) * 2; pl(p, Math.cos(a) * r, 6 + (i % 3) * 1.4 + Math.sin(t * 2 + i) * .3, 2 + Math.sin(a) * r, -a); vole(p, t, i); trOn[volants.indexOf(p)] = true; });
+
+  // ---------- ils volent tous ----------
+  if (l <= 0) { ronde(volants); pl(heros, 0, 0, 5, 0);
+    if (k < .55) { look(V(2.5, 1.4, 17), V(0, 6.5, -2)); focus(16); }
+    else { heros.head.rotation.x = -.55; look(V(1.3, 2.7, 8.6), V(0, 2.5, 5)); focus(3.6); } }
+  if (l === 1) { ronde(voisins); const q = ss(k * 1.4); pl(boul, lerp(-9, FEN.x - .3, q), FEN.y - 1.6 + Math.sin(t * 3) * .1, lerp(2, FEN.z + 1.6, q), Math.PI);
+    vole(boul, t, 0, lerp(.9, .1, q)); trOn[0] = q < 1; pain.visible = true;
+    if (k < .7) { boul.ra.updateMatrixWorld(true); boul.g.updateMatrixWorld(true); main(boul, hv); pain.position.copy(hv); }
+    else pain.position.copy(FEN).add(V(-.1, -.2, .2 - (k - .7) * 1.5));
+    look(V(-3.5, 5.2, 2.2), V(.3, 4.6, -6.5)); focus(9); }
+  if (l === 2) { ronde([boul, mamie, ...voisins]); nuage.visible = true; nuage.position.set(-5, 7 + Math.sin(t * 1.5) * .25, -1);
+    pl(soeur, -5, nuage.position.y + .55, -1, .4); soeur.ll.rotation.x = soeur.rl.rotation.x = -1.5; soeur.ra.rotation.x = -1; soeur.la.rotation.x = -.8; soeur.head.rotation.x = .35; cahier.visible = true;
+    if (k < .5) { look(V(-1, 8.6, 6), V(-5, 7.3, -1)); focus(7.5); } else { look(V(-3.6, 8.1, 1.6), V(-5, 7.6, -1)); focus(3.4); } }
+  if (l === 3) { const x = lerp(-16, 14, k), y = 9 + Math.sin(t * 2) * .2; pl(mamie, x, y, 0, Math.PI / 2); vole(mamie, t, 2, 1); sac.visible = true; trOn[2] = true;
+    oiseaux.forEach((o, i) => { o.g.visible = true; o.g.position.set(lerp(-12, 6, k) - (i % 3) * 1.2 + 2, y + 1 + (i % 2) * .6 - Math.floor(i / 3) * .7, -1 + i * .5); o.a1.rotation.x = Math.sin(t * 22 + i) * .8; o.a2.rotation.x = -o.a1.rotation.x;
+      o.g.rotation.y = k > .6 ? Math.sin(t * 6 + i) * .5 : 0; });
+    look(V(x - 3.5, y + 1.2, 9), V(x + .5, y + .6, 0)); focus(9.5); }
+  // ---------- je saute… BOUM ----------
+  if (l === 4) { const tb = T_BOUM1 - L[4];
+    if (t < T_BOUM1) { const j = (t - L[4]) / tb, y = Math.abs(Math.sin(j * Math.PI * 3)) * lerp(1.4, .6, j); pl(heros, 0, y, 5, 0);
+      heros.la.rotation.z = Math.abs(Math.sin(t * 18)) * 1.8; heros.ra.rotation.z = -heros.la.rotation.z; heros.head.rotation.x = -.4; }
+    else { pl(heros, 0, .35, 5, 0); heros.g.rotation.x = Math.PI / 2; heros.la.rotation.z = 1.4; heros.ra.rotation.z = -1.4; }
+    boum1.at(t, T_BOUM1); poussiere1.at(t, T_BOUM1);
+    look(V(3.6, 2.4, 11.5).add(sh(t, t > T_BOUM1 && t < T_BOUM1 + .5 ? .25 : 0)), V(0, 1.5, 5)); focus(7.5); }
+  else { boum1.at(t, 1e9); poussiere1.at(t, 1e9); }
+  if (l === 5) { pl(heros, 0, .35, 5, 0); heros.g.rotation.x = Math.PI / 2; heros.la.rotation.z = 1.4; heros.ra.rotation.z = -1.4; heros.head.rotation.y = Math.sin(t * 2) * .3;
+    voisins.slice(0, 5).forEach((p, i) => { const a = i / 5 * 6.283 + .4; pl(p, Math.cos(a) * 2.6, Math.abs(Math.sin(t * 9 + i)) * .35, 5 + Math.sin(a) * 2.6, 0); p.g.rotation.y = Math.atan2(-Math.cos(a), -Math.sin(a));
+      p.ra.rotation.x = -1.6; p.la.rotation.z = .6 + Math.sin(t * 12 + i) * .3; p.head.rotation.x = .3 + Math.sin(t * 14 + i) * .15; });
+    look(V(.6, 12 - k * 2, 9.5), V(0, .3, 5)); focus(11); }
+  // ---------- les escaliers ----------
+  if (l === 6) { ronde([boul, soeur, mamie]); const s = Math.min(k * 17, 15.6), si = Math.floor(s);
+    pl(heros, 10, (Math.min(si, 15) + 1) * .4 + Math.abs(Math.sin(s * Math.PI)) * .2, 5.5 - s * .62 + .2, Math.PI); walk(heros, s * 3.2);
+    look(V(1.5, 3 + k * 3, 11), V(10, 2 + k * 4.5, 3 - k * 6)); focus(11); }
+  // ---------- la tempête ----------
+  if (l === 7) { ronde(volants); volants.forEach((p, i) => p.g.position.x += ss(k) * Math.sin(t * 3 + i) * 1.5);
+    look(V(0, 1.6, 17).add(sh(t, k > .7 ? .12 : 0)), V(0, 8, -6)); focus(18); }
+  if (l === 8) { volants.forEach((p, i) => { const a = i * 1.3, r = 7 + (i % 3) * 2, x0 = Math.cos(a) * r, z0 = 2 + Math.sin(a) * r;
+      pl(p, x0 + ss(k) * 26 + Math.sin(t * 5 + i), 6 + (i % 3) * 1.4 + Math.sin(t * 7 + i) * 1.2, z0, Math.PI / 2); claque(p, t, i); p.g.rotation.x = t * (4 + i); trOn[i] = true; });
+    look(V(-8, 5, 15).add(sh(t, .1)), V(ss(k) * 12, 7, 2)); focus(16); }
+  const accroches = () => {
+    pl(boul, PX + 2.9, 4.6 + Math.sin(t * 9) * .15, PZ, 0); claque(boul, t, 0); boul.ra.rotation.z = 0; boul.ra.rotation.x = 0; boul.g.rotation.z = Math.PI / 2 - .1;
+    boul.g.position.x = PX + .2; boul.g.position.y = 4.8; boul.g.rotation.set(0, 0, -Math.PI / 2 + Math.sin(t * 11) * .12);
+    pl(soeur, ANT.x + .1, ANT.y - .3, ANT.z, 0); soeur.g.rotation.set(0, 0, -Math.PI / 2 + Math.sin(t * 12) * .15); soeur.ll.rotation.x = Math.sin(t * 16) * .5; soeur.rl.rotation.x = -soeur.ll.rotation.x;
+    pl(mamie, AX0 + .3, 3.2, AZ0, 0); mamie.g.rotation.set(0, 0, -Math.PI / 2 + Math.sin(t * 10) * .12); sac.visible = true; mamie.ll.rotation.x = Math.sin(t * 15) * .5; mamie.rl.rotation.x = -mamie.ll.rotation.x; };
+  if (l === 9) { accroches();
+    if (k < .34) { look(V(PX + 4, 5.2, PZ + 6).add(sh(t, .06)), V(PX + 1.2, 4.8, PZ)); focus(6); }
+    else if (k < .67) { look(V(ANT.x + 3.5, ANT.y + .8, ANT.z + 5).add(sh(t, .06)), V(ANT.x + 1, ANT.y - .2, ANT.z)); focus(5.5); }
+    else { look(V(AX0 + 4, 3.8, AZ0 + 5.5).add(sh(t, .06)), V(AX0 + 1, 3.2, AZ0)); focus(6); } }
+  // ---------- moi, je reste par terre ----------
+  if (l === 10) { accroches(); pl(heros, 0, 0, 5, 0); heros.la.rotation.z = .25; heros.ra.rotation.z = -.25; heros.head.rotation.x = -.1;
+    if (k < .5) { look(V(1.4, .9, 9.3), V(0, 3.2, 5)); focus(4.5); } else { look(V(0, 3, 16), V(0, 3.5, 2)); focus(11); } }
+  if (l === 11) { accroches(); pl(heros, 0, 0, 2, Math.PI * .85);
+    heros.g.updateMatrixWorld(true);
+    if (k < .45) { heros.ra.rotation.x = -1.6; main(heros, hv); cordes[0].set(V(-3, 2.3, 1), hv); cordes[1].set(hv, V(3, 2.3, 1)); look(V(2.5, 2.6, 7), V(0, 2, 1.5)); focus(5.5); }
+    else { heros.ra.rotation.x = -2.6 + Math.sin(t * 9) * .3; main(heros, hv); const q = ss((k - .45) / .4), cible = V(PX + .9, 4.6, PZ);
+      cordes[0].set(hv, hv.clone().lerp(cible, q)); look(V(4, 3.2, 10), V(-2.5, 3, 2)); focus(8); } }
+  // ---------- je les ramène, un par un ----------
+  if (l === 12) { pl(heros, 0, 0, 4, Math.PI * 1.1); heros.ra.rotation.x = -1.4 - Math.sin(t * 6) * .35; heros.la.rotation.x = -1.2 - Math.cos(t * 6) * .35; heros.g.rotation.x = -.18;
+    heros.g.updateMatrixWorld(true); main(heros, hv);
+    const qs = [ss(k * 3), ss(k * 3 - 1), ss(k * 3 - 2)];
+    const dep = [V(PX + .2, 4.8, PZ), V(ANT.x + .1, ANT.y - .3, ANT.z), V(AX0 + .3, 3.2, AZ0)];
+    [boul, soeur, mamie].forEach((p, i) => { const qi = qs[i], d = dep[i], arr = V(-1.6 - i * .9, 3.2 + i * .5, 3.5 + i * .3);
+      pl(p, lerp(d.x, arr.x, qi), lerp(d.y, arr.y, qi) + Math.sin(t * 8 + i) * .15, lerp(d.z, arr.z, qi), 0); p.g.rotation.z = -Math.PI / 2 + Math.sin(t * 11 + i) * .15; p.ll.rotation.x = Math.sin(t * 15 + i) * .5;
+      if (i === 2) sac.visible = true;
+      if (qi > 0 && qi < 1 || (i === Math.min(2, Math.floor(k * 3)))) { p.g.updateMatrixWorld(true); const pm = V(0, 0, 0); p.la.localToWorld(pm.set(0, -1.15, 0)); cordes[i].set(hv, pm); } });
+    const cur = [boul, soeur, mamie][Math.min(2, Math.floor(k * 3))].g.position;
+    look(V(cur.x * .5 + 3.5, 3.6, cur.z * .5 + 9).add(sh(t, .05)), V(cur.x * .5, 3.2, cur.z * .5 + 1)); focus(9); }
+  // ---------- tout le monde au poteau ----------
+  if (l === 13) { pl(heros, PX + 1.6, 0, PZ + 1.2, .5); heros.la.rotation.x = heros.ra.rotation.x = -1.2; heros.la.rotation.z = .9; heros.ra.rotation.z = -.9;
+    volants.forEach((p, i) => { const a = i / volants.length * 3.4 - .2, r = 2.6 + (i % 2) * 1.2; pl(p, PX + Math.cos(a) * r + 1.5, 6.4 + (i % 3) * 1.1 + Math.sin(t * 2 + i) * .3, PZ + Math.sin(a) * r * .6 - .6, 0);
+      p.g.rotation.z = Math.sin(t * 3 + i) * .25 - .3; p.ll.rotation.x = Math.sin(t * 9 + i) * .4; p.rl.rotation.x = -p.ll.rotation.x; if (p === mamie) sac.visible = true;
+      p.g.updateMatrixWorld(true); const pm = V(0, 0, 0); p.ll.localToWorld(pm.set(0, -1, 0)); cordes[i].set(TOPP, pm); });
+    if (k < .55) { look(V(PX + 4, 3.5, PZ + 15), V(PX + 1.5, 6, PZ)); focus(14); } else { look(V(PX + 3.5, 1.2, PZ + 7), V(PX + 1.5, 6.5, PZ)); focus(8); } }
+  // ---------- la médaille ----------
+  if (l === 14) { pl(heros, 0, 0, 5, 0); pl(maire, 0, 0, 3.6, Math.PI); maire.ra.rotation.x = -1.3 * ss(k * 3);
+    voisins.forEach((p, i) => { pl(p, -4 + i * 1.6, Math.abs(Math.sin(t * 7 + i)) * .2 * ss(k * 2 - .8), 1 + (i % 2) * .8, 0); p.la.rotation.x = p.ra.rotation.x = k > .5 ? -2.6 + Math.sin(t * 10 + i) * .3 : 0; });
+    medaille.visible = k > .3; heros.g.updateMatrixWorld(true); const tronc = heros.bu || heros.g; tronc.localToWorld(medaille.position.set(0, (heros.bu ? -1.1 : 0) + 1.55, .34)); medaille.rotation.set(Math.PI / 2, 0, 0);
+    heros.g.position.y = k > .6 ? -.08 * ss((k - .6) * 3) : 0;
+    if (k < .55) { look(V(3.5, 2.6, 9), V(0, 2, 4.3)); focus(6); } else { look(V(.6, 2.3, 8.3), V(0, 1.9, 5)); focus(3.3); } }
+  // ---------- quand il y a du vent ----------
+  if (l === 15) { pl(heros, 0, 0, 5, 0); heros.ra.rotation.x = -1.3; heros.g.updateMatrixWorld(true); main(heros, hv); const chaine = [boul, mamie, soeur, ...voisins.slice(0, 4)];
+    chaine.forEach((p, i) => { const x = hv.x + (i + 1) * 1, y = hv.y + (i + 1) * .95 + Math.sin(t * 5 + i) * .2; pl(p, x, y - 1.9, hv.z, 0); p.g.rotation.z = Math.PI / 2 - .35 + Math.sin(t * 9 + i) * .1;
+      p.ll.rotation.x = Math.sin(t * 15 + i) * .5; p.rl.rotation.x = -p.ll.rotation.x; if (p === mamie) sac.visible = true; });
+    if (t > T_BOUM2) { heros.g.position.y = 0; }
+    else if (t > T_BOUM2 - .5) heros.g.position.y = Math.sin((T_BOUM2 - t) / .5 * Math.PI) * .8;
+    boum2.at(t, T_BOUM2); poussiere2.at(t, T_BOUM2);
+    look(V(2, 4.5, 18).add(sh(t, t > T_BOUM2 && t < T_BOUM2 + .5 ? .25 : 0)), V(3.2, 4.4, 5)); focus(13); }
+  else { boum2.at(t, 1e9); poussiere2.at(t, 1e9); }
+  tous.forEach(p => { p.g.updateMatrixWorld(true); p.vent?.(t); });
+  volants.forEach((p, i) => { const h = hist[i]; if (p.g.visible) { h.push({ t, p: p.g.position.clone().add(V(0, 1.4, 0)) }); if (h.length > 40) h.shift(); } else h.length = 0; traines[i].at(t, trOn[i] && h.length > 1); });
+  souffle.at(t); feuilles.at(t);
+} });
+</script></body></html>
