@@ -1,0 +1,157 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<script type="importmap">{"imports":{"three":"/moteur/node_modules/three/build/three.module.js"}}</script>
+</head><body>
+<script type="module">
+// « Dans mon quartier, tout le monde a une moto… sauf moi » (n°39, 22/12). Modèle cinema_02_tournoi : cinema() + focus(), styler, vfx, plans larges, embouteillage géant.
+import { THREE, scene, cam, camLight, look, box, cyl, sph, mat, sky, perso, ali, alive, walk, run, cinema, focus, ss, clamp01, lerp, V, setSeed, rnd,
+  ground, house, ville, sky_clouds, cloudsAt, noiseTex, velo } from '/moteur/blocs.js';
+import { particules, onde, glowMat } from '/moteur/vfx.js';
+import { styler } from '/moteur/style.js';
+setSeed(3912);
+const mots = await (await fetch('mots.json')).json();
+const L = []; for (const m of mots) if (L[m.l] === undefined) L[m.l] = m.a;
+const END = mots.at(-1).b;
+scene.fog.near = 30; scene.fog.far = 160;
+const amb = new THREE.AmbientLight(0xffffff, .5); scene.add(amb);
+const contre = new THREE.DirectionalLight(0xfff0dd, 1.3); contre.position.set(8, 14, -25); scene.add(contre);
+camLight.distance = 9; camLight.color.set(0xffd9b0); camLight.intensity = 1.2;
+
+// ================= décor : la grande rue (z = 4) et la petite ruelle (z = -3) =================
+const sol = ground([], 0xffffff); sol.material.map = noiseTex(0xb3a58f, 12); sol.material.map.repeat.set(.5, .5); sol.material.needsUpdate = true;
+box(30, .04, 4.4, mat(0x4a4a4e), 0, .02, 4); for (let x = -14; x <= 14; x += 2.5) box(1.2, .05, .15, mat(0xf4f4f4), x, .03, 4);
+box(30, .04, 1.6, mat(0xa89878), 0, .02, -3);
+for (const z of [-2, -4]) for (let x = -13; x <= 5; x += 3) box(3, 2.6, .3, mat([0xd8b27a, 0xc98a5a, 0xe0c9a0][(x + 13) / 3 % 3 | 0]), x + 1.5, 1.3, z);   // les murs de la ruelle
+house(15.5, -3, 0, -3, { sign: 'MAIRIE', color: 0xecf0f1, w: 6, h: 4.4 });
+house(-16, 4, 0, 4, { sign: 'CHEZ AWA', color: 0xe84a8a, w: 4 });
+const guirlande = []; for (let i = 0; i < 14; i++) guirlande.push(sph(.15, glowMat([0xff4f8a, 0xffd36b, 0x7ad9ff][i % 3], 1.2), 12 + (i / 13) * 0, 4 - Math.sin(i / 13 * Math.PI) * .6 + 0, -3 - 2.5 + i * .38, null, 1));
+ville({ zones: [{ x: 0, z: 1, r: 14 }], R: 38, voitures: 0 }); sky_clouds(8);
+
+// ================= motos, âne =================
+const COUL = [0xc0392b, 0x2980b9, 0x27ae60, 0xf1c40f, 0x8e44ad, 0xe67e22, 0x1abc9c, 0x34495e];
+function moto(c, { rose = false } = {}) { const g = new THREE.Group(); scene.add(g); const M = mat(c, { roughness: .45, metalness: .2 });
+  box(1.5, .45, .42, M, 0, .82, 0, g); box(.7, .16, .44, mat(0x1a1a1a), -.25, 1.1, 0, g); box(.12, .6, .12, mat(0x333333), .66, 1.15, 0, g); box(.1, .1, .9, mat(0x333333), .7, 1.45, 0, g);
+  box(.08, .2, .28, glowMat(0xfff3c4, 1.5), .79, 1, 0, g);
+  const roues = [.7, -.7].map(x => { const w = cyl(.38, .2, mat(0x111111), x, .38, 0, g, 16); w.rotation.x = Math.PI / 2; cyl(.16, .22, mat(0xaaaaaa), x, .38, 0, g, 10).rotation.x = Math.PI / 2; return w; });
+  if (rose) for (let i = 0; i < 3; i++) { const f = box(.3, .12, .02, glowMat([0xff7a1a, 0xffd36b, 0xff3b3b][i], .8), -.2 + i * .25, .85 + (i % 2) * .1, .22, g); f.rotation.z = .4; box(.3, .12, .02, f.material, -.2 + i * .25, .85 + (i % 2) * .1, -.22, g).rotation.z = .4; }
+  return { g, roues }; }
+function pilote(c, skin) { const g = new THREE.Group(); box(.55, .7, .4, mat(c), 0, 1.55, 0, g); box(.5, .5, .5, mat(skin), 0, 2.15, 0, g); box(.54, .22, .54, mat(0x222222), 0, 2.45, 0, g); return g; }
+function ane() { const g = new THREE.Group(); scene.add(g); const G = mat(0x8d8478);
+  box(1.6, .8, .65, G, 0, 1.35, 0, g); box(1.2, .2, .55, mat(0xd8d0c4), 0, .98, 0, g);
+  const pattes = [[.6, .22], [.6, -.22], [-.6, .22], [-.6, -.22]].map(([x, z]) => { const p = new THREE.Group(); p.position.set(x, 1.05, z); g.add(p); box(.2, 1.05, .2, G, 0, -.52, 0, p); box(.22, .12, .22, mat(0x2a2a2a), 0, -1, 0, p); return p; });
+  const tete = new THREE.Group(); tete.position.set(.85, 1.7, 0); g.add(tete); tete.rotation.z = -.5;
+  box(.45, .45, .4, G, .1, .15, 0, tete); box(.55, .3, .34, mat(0xb8b0a4), .45, -.02, 0, tete); box(.08, .06, .06, mat(0x111111), .73, .02, .1, tete); box(.08, .06, .06, mat(0x111111), .73, .02, -.1, tete);
+  for (const z of [-.14, .14]) { box(.05, .1, .1, mat(0xffffff), .3, .28, z * 1.5, tete); box(.06, .06, .06, mat(0x111111), .32, .28, z * 1.5, tete); }
+  const oreilles = [-1, 1].map(s => { const o = new THREE.Group(); o.position.set(0, .4, s * .13); tete.add(o); box(.1, .6, .14, G, 0, .3, 0, o); o.rotation.x = s * .25; return o; });
+  box(.08, .35, .45, mat(0x3a3a3a), -.1, .45, 0, tete);   // crinière
+  const queue = new THREE.Group(); queue.position.set(-.8, 1.55, 0); g.add(queue); box(.08, .6, .08, G, 0, -.3, 0, queue); box(.14, .2, .14, mat(0x3a3a3a), 0, -.65, 0, queue); queue.rotation.z = -.3;
+  const noeud = new THREE.Group(); tete.add(noeud); noeud.position.set(.05, -.18, 0); box(.12, .22, .3, mat(0xb3263a), 0, 0, 0, noeud); noeud.visible = false;
+  return { g, pattes, tete, oreilles, queue, noeud }; }
+const patron = ane(), anes = Array.from({ length: 4 }, ane);
+const marcheAne = (a, t, v = 5) => a.pattes.forEach((p, i) => p.rotation.z = Math.sin(t * v + (i === 0 || i === 3 ? 0 : Math.PI)) * .4);
+// les motos des personnages
+const mOncle = moto(0xc0392b), mCous = moto(0x2980b9), mMamie = moto(0xff69b4, { rose: true });
+const frigo = box(.7, 1.3, .6, mat(0xf4f4f4), 0, 0, 0); const chevres = Array.from({ length: 3 }, () => { const g = new THREE.Group(); scene.add(g); box(.55, .35, .25, mat(0xf4efe6), 0, .35, 0, g); box(.2, .2, .18, mat(0xf4efe6), .32, .5, 0, g); for (const x of [-.18, .18]) box(.06, .3, .06, mat(0xf4efe6), x, .1, 0, g); box(.04, .14, .04, mat(0x6b4423), .32, .66, 0, g); return g; });
+// l'embouteillage : 28 motos serrées sur la grande rue
+const bouchon = Array.from({ length: 28 }, (_, i) => { const m = moto(COUL[i % 8]); const p = pilote(COUL[(i + 3) % 8], ['#c68a5a', '#8d5a3b', '#5a3520', '#f0c9a0'][i % 4]); m.g.add(p);
+  m.x = -13 + (i % 14) * 1.85 + (rnd() - .5) * .4; m.z = 4 + (i < 14 ? -.9 : .9) + (rnd() - .5) * .4; m.r = (i < 14 ? 0 : Math.PI) + (rnd() - .5) * .5; return m; });
+const fumee = particules(1500, { couleur: 0x9a9a9a, taille: .35, additif: false, opacite: .45 }, (i, t, v, [a, b, c, d]) => { if (!FUM) return false; const m = bouchon[i % 28], life = (t * .6 + a) % 1;
+  v.set(m.g.position.x - Math.cos(m.r) * .9 + (b - .5) * life, .6 + life * 2.5, m.g.position.z + Math.sin(m.r) * .9 + (c - .5) * life); });
+let FUM = 0;
+const flammesM = particules(400, { couleur: 0xff7a1a, taille: .2 }, (i, t, v, [a, b, c]) => { if (!mMamie.g.visible || !FLM) return false; const life = (t * 3 + a) % 1; v.copy(mMamie.g.position).add(V(-.95 - life * 1.4, .7 + (b - .5) * .3 * life, (c - .5) * .3 * life)); });
+let FLM = 0;
+const riz = particules(1000, { couleur: 0xffffff, taille: .1 }, (i, t, v, [a, b, c, d]) => { const k = t - L[11]; if (k < 0 || k > 6) return false; v.set(12.5 + (a - .5) * 6, 6 - ((k * (2 + b * 2) + c * 6) % 6), -3 + (d - .5) * 4); });
+const larmesP = []; const larmes = particules(200, { couleur: 0x6fc3ff, taille: .08 }, (i, t, v, [a, b]) => { const e = larmesP[i % larmesP.length]; if (!e) return false; const life = (t * 1.8 + a) % 1; v.set(e.x + (b - .5) * .05, e.y - life * life * 1.4, e.z + life * .3); });
+const train = box(.9, .03, 1, mat(0xffffff), 0, 0, 0); train.visible = false;
+const velo1 = velo(0x27ae60);
+
+// ================= personnages =================
+const heros = styler(ali({ ronde: true, coiffure: 'frise', articule: true }), { tenue: 'gilet', veste: 0x1f2a44, echarpe: 0xb3263a, iris: '#5a3a1a' });
+const oncle = styler(perso({ shirt: 0xf1c40f, pants: 0x2a2a40, skin: '#5a3520', ronde: true, articule: true, casquette: 0xc0392b }), { tenue: 'gilet', veste: 0xf1c40f, iris: '#5a3a1a' });
+const bellemere = perso({ skin: '#6b4226', shirt: 0x27ae60, pants: 0x27ae60, hair: 0x111111, coiffure: 'foulard', ronde: true, articule: true });
+const cousine = styler(perso({ shirt: 0x2980b9, pants: 0x2a2a40, skin: '#6b4226', ronde: true, articule: true }), { cheveux: 'longs', couleur: 0x111111, tenue: 'gilet', veste: 0x2980b9, iris: '#5a3a1a', bandeau: 0xf1c40f });
+const mamie = perso({ skin: '#5a3520', shirt: 0x8e44ad, pants: 0x8e44ad, hair: 0xdddddd, coiffure: 'foulard', ronde: true, articule: true, lunettes: 0x222222 });
+const mariee = styler(perso({ shirt: 0xffffff, pants: 0xffffff, robe: 0xffffff, skin: '#6b4226', ronde: true, articule: true }), { cheveux: 'longs', couleur: 0x111111, tenue: 'robe', veste: 0xffffff, iris: '#5a3a1a' });
+const voile = box(.9, .9, .05, mat(0xffffff, { transparent: true, opacity: .75 }), 0, 0, 0); mariee.head.add(voile); voile.position.set(0, .2, -.5);
+const maire = styler(perso({ shirt: 0x1a1a1a, pants: 0x1a1a1a, hair: 0x222222, skin: '#8d5a3b', ronde: true, articule: true }), { tenue: 'uniforme', veste: 0x1a1a1a, echarpe: 0x2a5fb3, iris: '#5a3a1a' });
+const STY = [['meches', 0xc0501a, 'gilet', 0x3d2a1a], ['herisse', 0x1a1a1a, 'gilet', 0x1e6b3a], ['longs', 0x6b3a1a, 'robe', 0x2e8b57], ['iroquois', 0x2a8f5a, 'gilet', 0x444444], ['carre', 0x111111, 'uniforme', 0x1f3a6b], ['pointes', 0x5a3a1a, 'gilet', 0x6b1f3a]];
+const PE = ['#c68a5a', '#8d5a3b', '#f0c9a0', '#5a3520', '#6b4226', '#a0703c'];
+const invites = STY.map(([c, hc, te, ve], i) => styler(perso({ shirt: ve, pants: 0x2a2a40, hair: hc, skin: PE[i], ronde: true, articule: true }), { cheveux: c, couleur: hc, tenue: te, veste: ve, iris: '#5a3a1a' }));
+const tous = [heros, oncle, bellemere, cousine, mamie, mariee, maire, ...invites];
+
+await cinema({ bloom: .5, seuil: .85, rayon: .8, flou: .008 });
+
+// ================= animation =================
+const pl = (p, x, z, ry = 0, y = 0) => { p.g.visible = true; p.g.position.set(x, y, z); p.g.rotation.set(0, ry, 0); };
+const sh = (t, a = .08) => V(Math.sin(t * 61) * a, Math.sin(t * 47) * a, 0);
+const L_ = i => L[i] ?? END;
+const assis = (p) => { p.ll.rotation.x = p.rl.rotation.x = -1.4; p.la.rotation.x = p.ra.rotation.x = -1.2; };
+const roule = (m, x, z, ry, t, v = 1, wheelie = 0) => { m.g.visible = true; m.g.position.set(x, 0, z); m.g.rotation.set(0, ry, wheelie); m.roues.forEach(w => w.rotation.y = -t * 12 * v); };
+const surMoto = (p, m, dx = -.2) => { m.g.updateMatrixWorld(true); const v = V(dx, .62, 0); m.g.localToWorld(v); pl(p, v.x, v.z, m.g.rotation.y + Math.PI / 2, v.y); p.g.rotation.z = m.g.rotation.z; assis(p); };
+const surAne = (p, a, dx = -.1, dy = 1.15) => { a.g.updateMatrixWorld(true); const v = V(dx, dy, 0); a.g.localToWorld(v); pl(p, v.x, v.z, a.g.rotation.y + Math.PI / 2, v.y - .9); p.ll.rotation.x = p.rl.rotation.x = -1.3; p.ll.rotation.z = -.4; p.rl.rotation.z = .4; };
+const placeAne = (a, x, z, ry = 0) => { a.g.visible = true; a.g.position.set(x, 0, z); a.g.rotation.set(0, ry, 0); };
+const TUT = [];
+const over = (t, g) => { const W = g.canvas.width, H = g.canvas.height;
+  if (t > L[8] && t < L_(9)) { g.save(); g.font = '78px AB'; g.textAlign = 'center';
+    for (let i = 0; i < 7; i++) { const ph = (t * 1.3 + i * .37) % 1; if (ph > .55) continue; const x = W * (.15 + ((i * 0.37) % .7)), y = H * (.12 + ((i * .23) % .45));
+      g.globalAlpha = 1 - ph / .55; g.lineWidth = 10; g.strokeStyle = '#111'; g.strokeText('TUT !', x, y - ph * 60); g.fillStyle = ['#ffd36b', '#ff6b6b', '#7ad9ff'][i % 3]; g.fillText('TUT !', x, y - ph * 60); } g.restore(); }
+  const d = t - L[11]; if (d >= 0 && d < .25) { g.fillStyle = `rgba(255,255,255,${(1 - d / .25) * .6})`; g.fillRect(0, 0, W, H); } };
+
+run({ mots, chunk: 1, over, fin: ['PATRON !', 'TAGUE CELUI QUI EST TOUJOURS EN RETARD'], shot: t => {
+  const l = L.findLastIndex(a => a <= t), k = clamp01((t - L[Math.max(l, 0)]) / (L_(l + 1) - L[Math.max(l, 0)]));
+  tous.forEach(p => { p.g.visible = false; p.g.rotation.set(0, 0, 0); p.head.rotation.set(0, 0, 0); p.la.rotation.set(0, 0, 0); p.ra.rotation.set(0, 0, 0); p.ll.rotation.set(0, 0, 0); p.rl.rotation.set(0, 0, 0); });
+  [mOncle, mCous, mMamie, ...bouchon].forEach(m => m.g.visible = false); [patron, ...anes].forEach(a => { a.g.visible = false; a.pattes.forEach(p => p.rotation.set(0, 0, 0)); a.noeud.visible = false; });
+  frigo.visible = false; chevres.forEach(c => c.visible = false); train.visible = false; velo1.visible = false; FUM = 0; FLM = 0; larmesP.length = 0;
+  alive(heros, t, mots, 'x'); sky(1); cloudsAt(t, 1);
+  patron.oreilles.forEach((o, i) => o.rotation.z = Math.sin(t * 3 + i) * .2); patron.queue.rotation.x = Math.sin(t * 4) * .4;
+  const passe = (n) => { for (let i = 0; i < n; i++) { const m = bouchon[i], dir = i % 2 ? 1 : -1, x = ((t * 6 + i * 7) % 34 - 17) * dir; roule(m, x, 4 + (i % 2 ? -.9 : .9), dir > 0 ? 0 : Math.PI, t); } };
+
+  // ---------- tout le monde a une moto ----------
+  if (l <= 0) { passe(8); placeAne(patron, 1, 7.4, 0); pl(heros, 0, 7.4, 0); heros.la.rotation.z = .25;
+    if (k < .55) { look(V(1, 4.5, 15.5), V(0, 1.5, 4)); focus(12); } else { look(V(2.6, 2.3, 11.2), V(.6, 1.8, 7.4)); focus(4.6); } }
+  if (l === 1) { const x = lerp(-10, 8, k); roule(mOncle, x, 3.1, 0, t); surMoto(oncle, mOncle, .1); frigo.visible = true; frigo.position.set(x - .55, 1.75, 3.1);
+    chevres.forEach((c, i) => { c.visible = true; c.position.set(x - .2 - i * .35, 2.45 + i * .45, 3.1 + (i - 1) * .1); c.rotation.y = i * .8; });
+    const v = V(-1.05, 0, 0); mOncle.g.localToWorld(v); pl(bellemere, v.x, 3.1, Math.PI / 2, .55); assis(bellemere); bellemere.la.rotation.x = -2.6;
+    look(V(x + 1.5, 3.2, 11), V(x - .3, 2.2, 3.1)); focus(8); }
+  if (l === 2) { const x = lerp(-9, 9, k); roule(mCous, x, 4.9, 0, t, 1.2, .55); surMoto(cousine, mCous, -.1); cousine.la.rotation.x = cousine.ra.rotation.x = -1.6;
+    look(V(x + 3, 1.5, 10), V(x, 1.4, 4.9)); focus(5.8); }
+  if (l === 3) { const x = lerp(8, -7, k); roule(mMamie, x, 3.1, Math.PI, t, 1.3); surMoto(mamie, mMamie, -.15); FLM = 1; mamie.head.rotation.y = .4;
+    look(V(x - 2.5, 1.9, 7.6), V(x, 1.5, 3.1)); focus(5.2); }
+  // ---------- moi, j'ai un âne ----------
+  if (l === 4) { placeAne(patron, 0, 7.4, 0); surAne(heros, patron); patron.tete.rotation.y = k > .5 ? Math.sin(t * 7) * .5 : 0;
+    if (k < .5) { look(V(2.5, 2.8, 12.5), V(.3, 2, 7.4)); focus(5.2); } else { look(V(3.8, 2.2, 10.5), V(1, 1.8, 7.4)); focus(4); } }
+  if (l === 5) { passe(6); const x = lerp(-4, -2, k); placeAne(patron, x, 5.9, 0); marcheAne(patron, t, 3); surAne(heros, patron); velo1.visible = true; velo1.position.set(lerp(-8, 8, k), 0, 6.4); velo1.rotation.y = Math.PI / 2;
+    look(V(x + 3.5, 2.6, 12), V(x + 1, 1.8, 5.5)); focus(7); }
+  // ---------- le mariage ----------
+  const invitesMairie = () => invites.forEach((p, i) => { pl(p, 10 + (i % 3) * 1.1, -4.6 + Math.floor(i / 3) * -.1 + (i % 2) * .4, Math.PI / 2 + .3); p.head.rotation.y = Math.sin(t * 2 + i) * .3; });
+  if (l === 6) { invitesMairie(); pl(maire, 13.2, -3, -Math.PI / 2); maire.la.rotation.x = -1.4; maire.head.rotation.x = .3; pl(mariee, -14.2, 4, Math.PI / 2); mariee.la.rotation.x = -2.4;
+    if (k < .5) { look(V(8, 2.8, 1), V(12.5, 2.3, -3)); focus(5); } else { look(V(-10.5, 2.6, 9), V(-14.2, 2.2, 4)); focus(6); } }
+  if (l === 7) { const q = ss(k); bouchon.forEach((m, i) => { const x0 = m.x + (i % 2 ? 1 : -1) * 14 * (1 - q); roule(m, x0, m.z, m.r, t, 1 - q); }); FUM = q;
+    if (k < .5) { look(V(0, 3, 14), V(0, 1.5, 4)); focus(10); } else { look(V(0, lerp(10, 22, (k - .5) * 2), 16), V(0, 0, 3)); focus(20); } }
+  if (l === 8) { bouchon.forEach((m, i) => { roule(m, m.x + Math.sin(t * 3 + i) * .05, m.z, m.r, 0); m.g.children.at(-1).rotation.z = Math.sin(t * 6 + i) * .1; }); FUM = 1;
+    if (k < .5) { look(V(-3, 2.4, 8).add(sh(t, .05)), V(-1, 1.9, 4)); focus(4); } else { const a = (k - .5) * 2; look(V(lerp(-6, 6, a), 3.6, 9), V(lerp(-4, 4, a), 1.8, 4)); focus(6); } }
+  // ---------- la ruelle ----------
+  if (l >= 7 && l <= 10) bouchon.forEach(m => { if (!m.g.visible) roule(m, m.x, m.z, m.r, 0); });
+  if (l >= 9 && l <= 10) FUM = .6;
+  if (l === 9) { const x = lerp(-13, -4, k); placeAne(patron, x, -3, 0); marcheAne(patron, t, 6); surAne(heros, patron); heros.la.rotation.x = -2.6;
+    roule(bouchon[0], -12.6, -2.6, -.6, 0); bouchon[0].g.rotation.z = .2;
+    if (k < .5) { look(V(-16.5, 2.4, -3), V(-11, 1.6, -3)); focus(5); } else { look(V(x + 4.5, 1.8, -3), V(x, 1.8, -3)); focus(4.5); } }
+  if (l === 10) { const x = lerp(-4, 9, k); placeAne(patron, x, -3, 0); marcheAne(patron, t, 7); surAne(heros, patron, .15); surAne(mariee, patron, -.45, 1.15); mariee.la.rotation.x = -2.2;
+    train.visible = true; train.scale.z = 1; train.position.set(x - 5.6, .05, -3); train.scale.set(1, 1, 1); train.geometry.dispose; train.scale.x = 10; train.rotation.y = 0;
+    if (k < .55) { look(V(x - 9, 2.2, -3), V(x - 3, 1.4, -3)); focus(7); } else { look(V(x + 4, 2.6, -2.7), V(x, 2.3, -3)); focus(4); } }
+  // ---------- la mairie ----------
+  if (l === 11) { invitesMairie(); placeAne(patron, 11.5, -3, 0); surAne(heros, patron, .15); surAne(mariee, patron, -.45); train.visible = true; train.position.set(6, .05, -3); train.scale.x = 10;
+    pl(maire, 13.2, -3, -Math.PI / 2); maire.la.rotation.x = -2.3; pl(mamie, 12.5, -1.4, Math.PI); mamie.la.rotation.x = mamie.ra.rotation.x = -2.4;
+    [maire, mamie].forEach(p => { p.g.updateMatrixWorld(true); for (const s of [-.2, .2]) { const v = V(s, .1, .5); p.head.localToWorld(v); larmesP.push(v); } });
+    invites.forEach((p, i) => { p.g.position.y = Math.abs(Math.sin(t * 9 + i)) * .3; p.la.rotation.x = p.ra.rotation.x = -2.7; });
+    if (k < .5) { look(V(9, 3, 4), V(12.5, 2.2, -3)); focus(8); } else { look(V(10.5, 2.8, 1.6), V(12.9, 2.4, -2.2)); focus(4.5); } }
+  riz.at(t); larmes.at(t);
+  // ---------- tout le monde veut un âne ----------
+  if (l === 12) { anes.forEach((a, i) => { const x = lerp(-10, 10, (k + i * .25) % 1); placeAne(a, x, 4 + (i % 2 ? .9 : -.9), 0); marcheAne(a, t, 4); });
+    invites.slice(0, 4).forEach((p, i) => surAne(p, anes[i]));
+    placeAne(patron, 0, 7.5, .3); patron.noeud.visible = true; pl(heros, -1, 7.8, .3); heros.ra.rotation.x = -1.3; patron.tete.rotation.x = Math.sin(t * 2) * .1;
+    if (k < .5) { look(V(1, 4, 15.5), V(0, 1.5, 4)); focus(12); } else { look(V(2.2, 2.2, 10.6), V(.8, 1.9, 7.5)); focus(3.4); } }
+  tous.forEach(p => p.vent?.(t));
+  fumee.at(t); flammesM.at(t);
+} });
+</script></body></html>
