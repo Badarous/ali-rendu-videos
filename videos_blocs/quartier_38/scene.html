@@ -1,0 +1,164 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<script type="importmap">{"imports":{"three":"/moteur/node_modules/three/build/three.module.js"}}</script>
+</head><body>
+<script type="module">
+// « Dans mon quartier, tout le monde est un champion de foot… sauf moi » (n°38, 22/12). Modèle cinema_02_tournoi : cinema() + focus(), styler, vfx, plans larges + ralentis.
+import { THREE, scene, cam, camLight, look, box, cyl, sph, mat, sky, perso, ali, alive, walk, run, cinema, focus, ss, clamp01, lerp, V, setSeed, rnd,
+  ground, immeuble, ville, sky_clouds, cloudsAt, noiseTex, texCanvas } from '/moteur/blocs.js';
+import { particules, onde, debris, trainee, glowMat } from '/moteur/vfx.js';
+import { styler } from '/moteur/style.js';
+setSeed(3812);
+const mots = await (await fetch('mots.json')).json();
+const L = []; for (const m of mots) if (L[m.l] === undefined) L[m.l] = m.a;
+const END = mots.at(-1).b;
+scene.fog.near = 30; scene.fog.far = 160;
+const amb = new THREE.AmbientLight(0xffffff, .5); scene.add(amb);
+const contre = new THREE.DirectionalLight(0xfff0dd, 1.3); contre.position.set(8, 14, -25); scene.add(contre);
+camLight.distance = 9; camLight.color.set(0xffd9b0); camLight.intensity = 1.2;
+
+// ================= décor : le terrain du quartier =================
+const sol = ground([], 0xffffff); sol.material.map = noiseTex(0xb3a58f, 12); sol.material.map.repeat.set(.5, .5); sol.material.needsUpdate = true;
+box(14, .04, 18, mat(0x4f9a3a), 0, .02, 3); for (let z = -5; z <= 11; z += 2) box(14, .045, 1, mat(0x5aa844), 0, .03, z);
+const ligne = (w, d, x, z) => box(w, .05, d, mat(0xf4f4f4), x, .05, z);
+ligne(14, .12, 0, -6); ligne(14, .12, 0, 12); ligne(.12, 18, -7, 3); ligne(.12, 18, 7, 3); ligne(14, .12, 0, 3); ligne(6, .12, 0, -2); ligne(.12, 4, -3, -4); ligne(.12, 4, 3, -4);
+const PEN = V(0, .32, -.5); sph(.12, mat(0xf4f4f4), 0, .04, -.5, null, 1);
+// le but (face à +z)
+const but = new THREE.Group(); but.position.set(0, 0, -6); scene.add(but);
+for (const x of [-2.4, 2.4]) box(.16, 2.4, .16, mat(0xffffff), x, 1.2, 0, but); box(5, .16, .16, mat(0xffffff), 0, 2.4, 0, but);
+const filet = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 2.3, 16, 8), new THREE.MeshStandardMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: .55 })); filet.position.set(0, 1.2, -1.2); but.add(filet);
+for (const x of [-2.4, 2.4]) { const c = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.3, 4, 8), filet.material); c.rotation.y = Math.PI / 2; c.position.set(x, 1.2, -.6); but.add(c); }
+const filetP = filet.geometry.attributes.position, filet0 = filetP.array.slice();
+// l'école (le toit de ma cousine) et l'immeuble du maire derrière le but
+immeuble(-9.5, -1, 0, -1, { etages: 3, w: 4.5, color: 0xd8c9a8 });
+immeuble(0, -11, 0, 4, { etages: 3, w: 7, color: 0x2a5fb3 });
+const vitre = box(1.3, 1.1, .08, mat(0x9fd3e8, { emissive: 0x9fd3e8, emissiveIntensity: .3, metalness: .4, roughness: .1 }), 1.6, 4.1, -9.25);
+const casse = debris(18, 1.6, 4.1, -9.1, { couleur: 0x9fd3e8, force: 6, taille: .25 });
+ville({ zones: [{ x: 0, z: 2, r: 13 }], R: 36, voitures: 2 }); sky_clouds(8);
+const banTex = texCanvas(800, 200, g => { g.fillStyle = '#b3263a'; g.fillRect(0, 0, 800, 200); g.font = '110px AB'; g.textAlign = 'center'; g.fillStyle = '#ffd36b'; g.fillText('FINALE', 400, 145); }, false);
+const banniere = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.5), new THREE.MeshStandardMaterial({ map: banTex, side: THREE.DoubleSide })); banniere.position.set(0, 4.6, -6.2); scene.add(banniere);
+for (const x of [-3.2, 3.2]) cyl(.08, 4.6, mat(0x444444), x, 2.3, -6.2, null, 6);
+
+// ================= ballons, noix de coco, tortue =================
+function ballon() { const g = new THREE.Group(); scene.add(g); sph(.32, mat(0xf4f4f4, { flatShading: false }), 0, 0, 0, g, 2);
+  for (const [x, y, z] of [[.3, 0, 0], [-.3, 0, 0], [0, .3, 0], [0, -.3, 0], [0, 0, .3], [0, 0, -.3]]) { const p = box(.16, .16, .16, mat(0x111111), x * .92, y * .92, z * .92, g); p.lookAt(0, 0, 0); } return g; }
+const B = ballon(), Bs = Array.from({ length: 6 }, ballon);
+const cocos = Array.from({ length: 3 }, () => sph(.3, mat(0x6b4423), 0, 0, 0, null, 1));
+const tortue = new THREE.Group(); scene.add(tortue); { const c = sph(.45, mat(0x3a7a2a), 0, .3, 0, tortue, 1); c.scale.set(1.3, .6, 1); box(.3, .22, .25, mat(0x8ab04a), .62, .25, 0, tortue);
+  for (const [x, z] of [[.35, .3], [.35, -.3], [-.35, .3], [-.35, -.3]]) box(.14, .16, .14, mat(0x8ab04a), x, .08, z, tortue); }
+// effets
+let FEUB = 0;
+const feuBallon = particules(900, { couleur: 0xff7a1a, taille: .3 }, (i, t, v, [a, b, c, d]) => { if (!FEUB) return false; const life = (t * 3 + a) % 1; v.copy(B.position).add(V((b - .5) * .5, (c - .3) * .5 + life * .6, (d - .5) * .5 + life * 1.4)); });
+const traineeB = trainee(tt => posB(tt), { couleur: 0xffb347, n: 22, pas: .02, rayon: .22 });
+const impact = onde(0, 1.2, -6.4, { couleur: 0xffe08a, rmax: 5, d: .5 }), etoile = onde(0, 40, -60, { couleur: 0xffffff, rmax: 6, d: .5 });
+const confettis = particules(1200, { couleur: 0xffe14a, taille: .15 }, (i, t, v, [a, b, c, d]) => { const k = t - T_BUT; if (k < 0) return false; v.set((a - .5) * 24, 10 - ((k * (2 + b * 2) + c * 10) % 10), (d - .5) * 18 + 3); });
+const confettis2 = particules(900, { couleur: 0x3aa7ff, taille: .15 }, (i, t, v, [a, b, c, d]) => { const k = t - T_BUT; if (k < 0) return false; v.set((a - .5) * 24, 10 - ((k * (2.4 + b * 2) + c * 10) % 10), (d - .5) * 18 + 3); });
+
+// ================= personnages =================
+const heros = styler(ali({ ronde: true, coiffure: 'frise', articule: true }), { tenue: 'gilet', veste: 0x1f2a44, echarpe: 0xb3263a, iris: '#5a3a1a' });
+const frere = styler(perso({ shirt: 0xc0392b, pants: 0xf4f4f4, skin: '#5a3520', ronde: true, articule: true, scale: 1.12 }), { cheveux: 'herisse', couleur: 0x111111, tenue: 'uniforme', veste: 0xc0392b, iris: '#5a3a1a', bandeau: 0xffffff });
+const cousine = styler(perso({ shirt: 0x2980b9, pants: 0xf4f4f4, skin: '#6b4226', ronde: true, articule: true }), { cheveux: 'longs', couleur: 0x111111, tenue: 'uniforme', veste: 0x2980b9, iris: '#5a3a1a', bandeau: 0xf1c40f });
+const mamie = perso({ skin: '#5a3520', shirt: 0x8e44ad, pants: 0x8e44ad, hair: 0xdddddd, coiffure: 'foulard', ronde: true, articule: true, lunettes: 0x222222 });
+const gardien = styler(perso({ shirt: 0xf1c40f, pants: 0x111111, skin: '#c68a5a', ronde: true, articule: true, scale: 1.2 }), { cheveux: 'iroquois', couleur: 0x111111, tenue: 'uniforme', veste: 0xf1c40f, iris: '#3a6bd5' });
+for (const m of [gardien.la, gardien.ra]) box(.45, .45, .45, mat(0x27ae60), 0, -1.2, 0, m);   // les gants
+const maire = styler(perso({ shirt: 0x1a1a1a, pants: 0x1a1a1a, hair: 0x222222, skin: '#8d5a3b', ronde: true, articule: true }), { tenue: 'uniforme', veste: 0x1a1a1a, echarpe: 0x2a5fb3, iris: '#5a3a1a' });
+const STY = [['meches', 0xc0501a, 'gilet', 0x3d2a1a], ['herisse', 0x1a1a1a, 'gilet', 0x1e6b3a], ['longs', 0x6b3a1a, 'robe', 0x2e8b57], ['iroquois', 0x2a8f5a, 'gilet', 0x444444], ['carre', 0x111111, 'uniforme', 0x1f3a6b], ['pointes', 0x5a3a1a, 'gilet', 0x6b1f3a], ['meches', 0x111111, 'uniforme', 0x2a2a2a], ['longs', 0xd4a020, 'robe', 0xb3263a]];
+const PE = ['#c68a5a', '#8d5a3b', '#f0c9a0', '#5a3520', '#6b4226', '#a0703c', '#8d5a3b', '#5a3520'];
+const foule = STY.map(([c, hc, te, ve], i) => styler(perso({ shirt: ve, pants: 0x2a2a40, hair: hc, skin: PE[i], ronde: true, articule: true }), { cheveux: c, couleur: hc, tenue: te, veste: ve, iris: '#5a3a1a' }));
+const tous = [heros, frere, cousine, mamie, gardien, maire, ...foule];
+
+await cinema({ bloom: .5, seuil: .85, rayon: .8, flou: .008 });
+
+// ================= animation =================
+const pl = (p, x, z, ry = 0, y = 0) => { p.g.visible = true; p.g.position.set(x, y, z); p.g.rotation.set(0, ry, 0); };
+const sh = (t, a = .08) => V(Math.sin(t * 61) * a, Math.sin(t * 47) * a, 0);
+const L_ = i => L[i] ?? END;
+const T_BUT = lerp(L[12], L_(13), .62);
+// trajectoire du ballon selon la ligne (utilisée aussi par la traînée)
+let posB = () => B.position.clone();
+const tir = (p, k, ar = .35) => { p.rl.rotation.x = k < ar ? lerp(0, .9, k / ar) : lerp(-1.4, -.2, clamp01((k - ar) / .4)); p.la.rotation.x = -.8; p.g.rotation.x = k > ar ? -.12 : 0; };
+const gonfle = (k) => { for (let i = 0; i < filetP.count; i++) { const x = filet0[i * 3], y = filet0[i * 3 + 1]; filetP.setZ(i, -Math.max(0, 1 - Math.hypot(x, y - .1) / 1.6) * k * .9); } filetP.needsUpdate = true; };
+const tribunes = (t, joie, z = 9) => foule.forEach((p, i) => { const s = i % 2 ? 1 : -1; pl(p, s * (7.8 + (i % 3) * .3), z - Math.floor(i / 2) * 3, s > 0 ? -Math.PI / 2 : Math.PI / 2, Math.abs(Math.sin(t * 9 + i)) * .35 * joie);
+  if (joie) p.la.rotation.x = p.ra.rotation.x = -2.7 + Math.sin(t * 12 + i) * .3; });
+const over = (t, g) => { const W = g.canvas.width, H = g.canvas.height, d = t - T_BUT; if (d >= 0 && d < .3) { g.fillStyle = `rgba(255,255,255,${(1 - d / .3) * .7})`; g.fillRect(0, 0, W, H); }
+  const r = t - L[1] - .9; if (r >= 0 && r < .2) { g.fillStyle = `rgba(255,160,60,${(1 - r / .2) * .5})`; g.fillRect(0, 0, W, H); } };
+
+run({ mots, chunk: 1, over, fin: ['BUT !', 'TAGUE LE PIRE TIREUR DE TON QUARTIER'], shot: t => {
+  const l = L.findLastIndex(a => a <= t), k = clamp01((t - L[Math.max(l, 0)]) / (L_(l + 1) - L[Math.max(l, 0)]));
+  tous.forEach(p => { p.g.visible = false; p.g.rotation.set(0, 0, 0); p.head.rotation.set(0, 0, 0); p.la.rotation.set(0, 0, 0); p.ra.rotation.set(0, 0, 0); p.ll.rotation.set(0, 0, 0); p.rl.rotation.set(0, 0, 0); });
+  B.visible = true; Bs.forEach(b => b.visible = false); cocos.forEach(c => c.visible = false); tortue.visible = false; FEUB = 0; posB = () => B.position.clone(); gonfle(0);
+  vitre.visible = !(l > 8 || (l === 8 && k > .55)); maire.g.visible = false;
+  alive(heros, t, mots, 'x'); sky(1); cloudsAt(t, 1);
+  const roule = (x0, z0, x1, z1, q) => { B.position.set(lerp(x0, x1, q), .32, lerp(z0, z1, q)); B.rotation.x = -q * Math.hypot(x1 - x0, z1 - z0) / .32; };
+
+  // ---------- tout le monde est champion ----------
+  if (l <= 0) { foule.slice(0, 6).forEach((p, i) => { const a = t * .8 + i * 1.1; pl(p, Math.cos(a) * (2 + i * .5), 3 + Math.sin(a) * 3, -a); walk(p, t * 9 + i); });
+    B.position.set(Math.cos(t * 1.6) * 3, .32 + Math.abs(Math.sin(t * 5)) * 1.2, 3 + Math.sin(t * 1.6) * 2.5); B.rotation.x = t * 8;
+    pl(heros, 6.3, 9, -.55); heros.la.rotation.z = .2; heros.ra.rotation.z = -.2;
+    if (k < .55) { look(V(0, 6, 16), V(0, 1, 1)); focus(16); } else { look(V(4.6, 2.5, 11.8), V(6.3, 2.2, 9)); focus(3.6); } }
+  if (l === 1) { pl(frere, -.5, 1.6, Math.PI); const kt = (t - L[1]) / .9;
+    if (kt < 1) { tir(frere, kt); B.position.copy(PEN).add(V(0, 0, 1.2)); }
+    else { tir(frere, 1); const q = clamp01((t - L[1] - .9) / .45); posB = tt => { const qq = clamp01((tt - L[1] - .9) / .45); return V(lerp(0, -.8, qq), lerp(.32, 1.5, qq), lerp(.7, -6.4, qq)); };
+      B.position.copy(posB(t)); FEUB = 1; traineeB.at(t, q < 1); gonfle(q >= 1 ? 1 - clamp01((t - L[1] - 1.35) / .8) * .6 : 0); impact.at(t, L[1] + 1.35); }
+    if (t < L[1] + .9) { look(V(-5.6, 2, 2.6), V(-.4, 1.4, 1.2)); focus(5.5); } else { look(V(4, 2.5, -1).add(sh(t, .12)), V(-.5, 1.4, -5)); focus(6); } }
+  else { traineeB.at(t, false); impact.at(t, 1e9); }
+  if (l === 2) { pl(cousine, -8.6, -.3, Math.PI / 2, 5.4 + Math.sin(k * Math.PI) * 1.8); cousine.g.rotation.z = -k * Math.PI * 1.2; cousine.rl.rotation.x = -1.6; cousine.ll.rotation.x = .6;
+    const q = clamp01((k - .45) / .4); B.position.set(lerp(-8, 0, q), lerp(7.5, 1.6, q), lerp(-.3, -6.3, q)); gonfle(q >= 1 ? .8 : 0);
+    if (k < .5) { look(V(-4.5, 6.2, 5), V(-8.4, 6.4, -.3)); focus(7); } else { look(V(-2, 3.5, 7), V(-3, 3.5, -3)); focus(9); } }
+  if (l === 3) { pl(mamie, 2, 5, -.3); B.visible = false; cocos.forEach((c, i) => { c.visible = true; const ph = (t * 1.7 + i / 3) % 1; c.position.set(2 + Math.sin(i * 2 + t) * .3, 1.2 + Math.sin(ph * Math.PI) * 2.4, 5.4); c.rotation.x = t * 5 + i; });
+    mamie.rl.rotation.x = Math.max(0, Math.sin(t * 10)) * -1.2; mamie.ll.rotation.x = Math.max(0, -Math.sin(t * 10)) * -1.2; mamie.la.rotation.z = .6; mamie.ra.rotation.z = -.6; mamie.head.rotation.x = -.3 + Math.sin(t * 6) * .1;
+    if (k < .5) { look(V(4, 2.6, 10), V(2, 2.2, 5)); focus(5.5); } else { look(V(3.6, 2.3, 8.6), V(2.1, 2.4, 5.2)); focus(3.6); } }
+  // ---------- moi, le ballon roule doucement ----------
+  if (l === 4) { pl(heros, 0, 4.6, Math.PI); const kt = clamp01(k / .2); tir(heros, kt, .5);
+    roule(0, 3.9, 0, 3.9 - 1.6 * ss(clamp01((k - .15) / .85)), clamp01((k - .15) / .85));
+    if (k < .3) { look(V(3.8, 1.9, 1.6), V(0, 1.3, 4.1)); focus(4.6); } else { look(V(.9, .35, B.position.z - 1.6), V(0, .3, B.position.z)); focus(1.7); } }
+  if (l === 5) { foule.slice(0, 5).forEach((p, i) => { pl(p, -3 + i * 1.5, 6.5, Math.PI); p.g.position.y = Math.abs(Math.sin(t * 10 + i)) * .3; p.ra.rotation.x = -1.6; p.la.rotation.z = .5 + Math.sin(t * 14 + i) * .3; });
+    pl(heros, 0, 4.6, Math.PI); roule(0, 2.3, 0, 1.9, k); tortue.visible = true; tortue.position.set(-.8, 0, lerp(2.8, 0, k)); tortue.rotation.y = Math.PI / 2;
+    tortue.children.slice(2).forEach((p, i) => p.position.y = .08 + Math.abs(Math.sin(t * 12 + i)) * .06);
+    if (k < .45) { look(V(2, 2.4, 1), V(0, 1.6, 6)); focus(5.5); } else { look(V(1.6, .5, B.position.z + 1.4), V(-.4, .3, B.position.z - .3)); focus(1.8); } }
+  // ---------- la finale ----------
+  const finale = (joie = 0) => { pl(gardien, 0, -5.4, 0); tribunes(t, joie); };
+  if (l === 6) { finale(.4); gardien.la.rotation.z = .9 + Math.sin(t * 4) * .2; gardien.ra.rotation.z = -gardien.la.rotation.z; B.position.copy(PEN);
+    [frere, cousine, mamie, heros].forEach((p, i) => pl(p, -2.2 + i * 1.5, 2.4, Math.PI));
+    if (k < .5) { look(V(0, 7, 14), V(0, 1.5, -3)); focus(17); } else { look(V(0, 2.2, -1.5), V(0, 2.4, -5.4)); focus(4); } }
+  if (l === 7) { finale(); pl(frere, -.5, .3, Math.PI); const kt = clamp01(k / .3); tir(frere, kt);
+    if (k < .3) B.position.copy(PEN); else { const q = (k - .3) / .7; posB = tt => { const qq = clamp01(((tt - L[7]) / (L_(8) - L[7]) - .3) / .7); return V(0, .32 + qq * qq * 60, -.5 - qq * 30); }; B.position.copy(posB(t)); FEUB = 1; traineeB.at(t, true); }
+    gardien.head.rotation.x = -k * 1.2; etoile.at(t, lerp(L[7], L_(8), .92));
+    if (k < .35) { look(V(-5.2, 2, 1.6), V(-.3, 1.4, 0)); focus(5.2); } else { look(V(1.5, 1, 8), V(0, 14, -14)); focus(30); } }
+  else etoile.at(t, 1e9);
+  if (l === 8) { finale(); pl(cousine, -.5, .3, Math.PI); tir(cousine, clamp01(k / .3)); pl(maire, 1.6, -9.6, 0, 3.1); maire.g.visible = k > .6; maire.la.rotation.x = maire.ra.rotation.x = -2.6;
+    if (k < .3) B.position.copy(PEN); else { const q = clamp01((k - .3) / .25); B.position.set(lerp(0, 1.6, q), lerp(.32, 4.1, q), lerp(-.5, -9.2, q)); if (q >= 1) B.visible = false; }
+    casse.at(t, lerp(L[8], L_(9), .55));
+    if (k < .3) { look(V(-5.2, 2, 1.6), V(-.3, 1.4, 0)); focus(5.2); } else { look(V(-3.5, 5.5, -2).add(sh(t, k > .55 && k < .7 ? .15 : 0)), V(1.6, 4.1, -9.2)); focus(8.5); } }
+  else casse.at(t, 1e9);
+  if (l === 9) { finale(); pl(mamie, -.5, .3, Math.PI); tir(mamie, clamp01(k / .3)); B.visible = false; cocos[0].visible = true;
+    if (k < .3) cocos[0].position.copy(PEN); else { const q = clamp01((k - .3) / .25); gardien.g.updateMatrixWorld(true); const gm = V(0, 0, 0); gardien.ra.localToWorld(gm.set(0, -1.2, .3)); gardien.ra.rotation.x = -1.4 * q;
+      cocos[0].position.lerpVectors(PEN, gm, q); }
+    gardien.head.rotation.y = k > .6 ? Math.sin(t * 6) * .2 : 0;
+    if (k < .3) { look(V(-5.2, 2, 1.6), V(-.3, 1.4, 0)); focus(5.2); } else { look(V(1.8, 2.8, -.5), V(0, 2.6, -5.4)); focus(5); } }
+  // ---------- dernier tir ----------
+  if (l === 10) { finale(); B.position.copy(PEN); pl(heros, 0, lerp(3, .6, ss(k)), Math.PI); if (k < .7) walk(heros, t * 5);
+    foule.forEach(p => { p.la.rotation.x = p.ra.rotation.x = -2.5; p.la.rotation.z = -.4; p.ra.rotation.z = .4; p.head.rotation.x = .3; });
+    if (k < .5) { look(V(-7, 2.6, 4), V(-7.8, 2.2, 7)); focus(3.4); } else { look(V(1.4, 2.4, -1.4), V(0, 2.1, .9)); focus(2.6); heros.g.rotation.y = Math.PI * .92; } }
+  if (l === 11) { finale(); pl(heros, 0, .6, Math.PI); tir(heros, clamp01(k / .15), .5); roule(0, -.5, -.15, -2.8, ss(k) * .75);
+    gardien.g.position.y = Math.abs(Math.sin(t * 9)) * .15 * (k < .55 ? 1 : 0); gardien.la.rotation.x = gardien.ra.rotation.x = k < .55 ? -1.5 + Math.sin(t * 10) * .2 : -2.8;
+    if (k > .55) { const q = ss((k - .55) / .3); gardien.g.position.x = lerp(0, 2.2, q); gardien.g.rotation.z = -q * 1.4; gardien.g.position.y = Math.sin(q * Math.PI) * .9; }
+    if (k < .5) { look(V(1.6, 1.1, 2.6), V(0, 1.6, -4.5)); focus(6.5); } else { look(V(-2.5, 1.2, 1.5), V(.5, .7, -4.5)); focus(5); } }
+  if (l === 12) { pl(gardien, 2.2, -5.4, 0, 0); gardien.g.rotation.z = -1.4; tribunes(t, t > T_BUT ? 1 : 0);
+    const q = clamp01((t - L[12]) / (T_BUT - L[12] + .3)); roule(-.15, -2.8, -.3, -6.6, ss(q)); gonfle(t > T_BUT ? .35 : 0);
+    if (t < T_BUT) { look(V(-.9, .45, B.position.z + 1.9), V(-.2, .35, B.position.z - 1)); focus(1.9); } else { look(V(0, 3, 6).add(sh(t, t < T_BUT + .5 ? .2 : 0)), V(0, 1.6, -3)); focus(9); } }
+  confettis.at(t); confettis2.at(t);
+  // ---------- porté jusqu'à la maison ----------
+  if (l === 13) { B.visible = false; const z = lerp(4, 10, k); pl(heros, 0, z, Math.PI / 2, 2.4 + Math.sin(t * 8) * .15); heros.g.rotation.z = Math.PI / 2; heros.la.rotation.x = heros.ra.rotation.x = -2.8;
+    foule.slice(0, 6).forEach((p, i) => { pl(p, (i % 2 ? .6 : -.6), z - 1 + Math.floor(i / 2) * 1, Math.PI, Math.abs(Math.sin(t * 8 + i)) * .2); p.la.rotation.x = p.ra.rotation.x = -2.9; walk(p, t * 8 + i); p.la.rotation.x = p.ra.rotation.x = -2.9; });
+    look(V(6, 5.8, z + 5), V(0, 2.6, z)); focus(8.5); }
+  // ---------- tout le monde tire doucement ----------
+  if (l === 14) { B.visible = false; pl(heros, 0, 8.5, Math.PI); heros.ra.rotation.x = -1.4; heros.la.rotation.z = .3;
+    foule.slice(0, 6).forEach((p, i) => { const x = -5 + i * 2, z0 = 6; pl(p, x, z0, Math.PI); tir(p, clamp01(((t - L[14]) % 2.2) / .5)); const b = Bs[i]; b.visible = true;
+      const q = ((t - L[14]) % 2.2) / 2.2; b.position.set(x, .32, z0 - .6 - q * 1.2); b.rotation.x = -q * 4; });
+    pl(frere, 6, 4, -Math.PI / 2); frere.la.rotation.z = .5; frere.ra.rotation.x = -.5; pl(mamie, -6.5, 4, Math.PI / 2); mamie.head.rotation.x = .3;
+    if (k < .55) { look(V(0, 4.5, 14), V(0, 1.2, 5)); focus(9); } else { look(V(1.8, .45, 4.2), V(-1, .35, 5.1)); focus(2.4); } }
+  tous.forEach(p => p.vent?.(t));
+  feuBallon.at(t);
+} });
+</script></body></html>
