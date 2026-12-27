@@ -1,7 +1,8 @@
-﻿# Vidéo de présentation de la démo cinéma 3D (Ali Stüdyo), en FR, TR et EN, rendue sur GitHub pour ne pas charger le PC d'Ali.
+# Vidéo de présentation de la démo cinéma 3D (Ali Stüdyo), en FR, TR et EN, rendue sur GitHub pour ne pas charger le PC d'Ali.
 # La page tourne en mode film (?tur=1) : chaque image est demandée à window.frame(t) puis capturée (3D + boutons + textes).
 name: Rendu cinema
-on: { workflow_dispatch: {} }
+on:
+  workflow_dispatch:
 permissions: { contents: read }
 jobs:
   video:
