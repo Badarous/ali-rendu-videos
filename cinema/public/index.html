@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="tr" translate="no">
+<head>
+<meta name="google" content="notranslate">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kadife Sinema · Koltuğunu 3D salonda seç</title>
+<meta name="description" content="Koltuğunu 3D salonda seç, perdeyi koltuğundan gör, biletini al. Ali Stüdyo demo.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1b1214">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231b1214'/%3E%3Cpath d='M8 21h16v3H8zM9 12h14a2 2 0 0 1 2 2v6H7v-6a2 2 0 0 1 2-2z' fill='%23a3192d'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&family=Oswald:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="sahne" aria-label="3D sinema salonu"></canvas>
+
+<header class="ust">
+  <div class="marka">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 21h16v3H8zM9 12h14a2 2 0 0 1 2 2v6H7v-6a2 2 0 0 1 2-2z" fill="currentColor"/></svg>
+    <div><strong>Kadife Sinema</strong><span data-t="salon">Salon 1 · 168 koltuk</span></div>
+  </div>
+  <div class="film">
+    <div class="film-ad"><strong>Big Buck Bunny</strong><span data-t="filmbilgi">Animasyon · 10 dk · Bugün</span></div>
+    <div class="seanslar" role="group" aria-label="Seans"></div>
+  </div>
+  <div class="diller" role="group" aria-label="Dil">
+    <button data-dil="tr" class="secili">TR</button><button data-dil="en">EN</button><button data-dil="fr">FR</button>
+  </div>
+</header>
+
+<div id="ipucu" class="ipucu"></div>
+<div id="etiket" class="etiket" hidden></div>
+<div id="koltukEtiket" class="koltuk-etiket" hidden></div>
+
+<section id="panel" class="panel" hidden>
+  <div class="panel-sol">
+    <strong id="panelBaslik"></strong>
+    <span id="panelAlt"></span>
+  </div>
+  <div class="panel-sag" id="panelButonlar"></div>
+</section>
+
+<section id="sepet" class="sepet" hidden>
+  <div><strong id="sepetSayi"></strong><span id="sepetListe"></span></div>
+  <div class="sepet-sag"><strong id="sepetToplam"></strong><button class="ana" id="sepetAl" data-t="al">Biletleri al</button></div>
+</section>
+
+<button id="plan2d" class="plan-btn" data-t="plan2d">2D plan</button>
+
+<div id="plan" class="ortu" hidden>
+  <div class="kutu plan-kutu" role="dialog" aria-modal="true" aria-labelledby="planBaslik">
+    <div class="kutu-ust"><h2 id="planBaslik" data-t="plan2d">2D plan</h2><button class="kapat" data-kapat aria-label="Kapat">×</button></div>
+    <div class="perde-cizgi" data-t="perde">PERDE</div>
+    <div id="planIzgara" class="plan-izgara"></div>
+    <div class="lejant"><span><i class="l-bos"></i><b data-t="bos">Boş</b></span><span><i class="l-dolu"></i><b data-t="dolu">Dolu</b></span><span><i class="l-sec"></i><b data-t="secilen">Seçilen</b></span></div>
+  </div>
+</div>
+
+<div id="odeme" class="ortu" hidden>
+  <form class="kutu" id="odemeForm" role="dialog" aria-modal="true" aria-labelledby="odemeBaslik" novalidate>
+    <div class="kutu-ust"><h2 id="odemeBaslik" data-t="odeme">Ödeme</h2><button type="button" class="kapat" data-kapat aria-label="Kapat">×</button></div>
+    <div id="odemeOzet" class="ozet"></div>
+    <label><span data-t="adsoyad">Ad soyad</span><input name="ad" autocomplete="name" required minlength="3"></label>
+    <label><span data-t="telefon">Telefon</span><input name="tel" type="tel" autocomplete="tel" required pattern="[0-9 +()-]{10,}"></label>
+    <p class="not" data-t="demonot">Demo: gerçek ödeme alınmaz.</p>
+    <button class="ana genis" type="submit" id="odemeBtn"></button>
+  </form>
+</div>
+
+<div id="bilet" class="ortu" hidden>
+  <div class="kutu bilet-kutu" role="dialog" aria-modal="true" aria-labelledby="biletBaslik">
+    <div class="kutu-ust"><h2 id="biletBaslik" data-t="biletin">Biletin hazır</h2><button class="kapat" data-kapat aria-label="Kapat">×</button></div>
+    <div id="biletler"></div>
+    <button class="ana genis" data-kapat data-t="tamam">Tamam</button>
+  </div>
+</div>
+
+<footer class="alt">
+  <span>Film: Big Buck Bunny © Blender Foundation, CC BY 3.0</span>
+  <a href="https://ali-studyo.pages.dev" target="_blank" rel="noopener">Ali Stüdyo demo</a>
+</footer>
+
+<div id="yukleniyor" class="yukleniyor"><span data-t="yukleniyor">Salon hazırlanıyor…</span></div>
+<noscript><p class="nojs">Bu demo JavaScript ister.</p></noscript>
+<script type="module" src="main.js"></script>
+</body>
+</html>

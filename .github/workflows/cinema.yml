@@ -1,0 +1,24 @@
+﻿# Vidéo de présentation de la démo cinéma 3D (Ali Stüdyo), en FR, TR et EN, rendue sur GitHub pour ne pas charger le PC d'Ali.
+# La page tourne en mode film (?tur=1) : chaque image est demandée à window.frame(t) puis capturée (3D + boutons + textes).
+name: Rendu cinema
+on: { workflow_dispatch: {} }
+permissions: { contents: read }
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy: { matrix: { dil: [fr, tr, en] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: cinema }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - run: pip install -q imageio-ffmpeg numpy
+      - name: Musique originale
+        run: python cinema/video/musique.py cinema/video 43 joyeux
+      - name: Rendu
+        run: node cinema/video/render_tur.mjs ${{ matrix.dil }}
+      - uses: actions/upload-artifact@v4
+        with: { name: kadife_${{ matrix.dil }}, path: cinema/video/kadife_${{ matrix.dil }}.mp4, retention-days: 7 }
