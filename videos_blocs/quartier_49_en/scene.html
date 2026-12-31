@@ -1,0 +1,138 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<script type="importmap">{"imports":{"three":"/moteur/node_modules/three/build/three.module.js"}}</script>
+</head><body>
+<script type="module">
+// VERSION ANGLAISE. « En janvier, tout le monde publie son bilan de l'année… sauf moi » (n°49, 17/01). Nouvelle approche : cartes « bilan » façon Wrapped (gros chiffres qui défilent).
+import { THREE, scene, cam, camLight, look, box, cyl, sph, mat, sky, perso, ali, alive, run, cinema, focus, ss, clamp01, lerp, V, setSeed, rnd,
+  ground, house, ville, sky_clouds, cloudsAt, noiseTex, texCanvas, chat, windows } from '/moteur/blocs.js';
+import { styler } from '/moteur/style.js';
+import { ENSEIGNES as __ENS } from '/moteur/blocs.js';
+__ENS.splice(0, __ENS.length, 'AWA SHOP', 'PHARMACY', 'HAIR SALON', 'PHONES', 'BAKERY', 'RESTAURANT', 'TAILOR', 'GROCERY', 'CAFE', 'GARAGE', 'BANK', 'HOTEL');
+import { glowMat, particules } from '/moteur/vfx.js';
+setSeed(4913);
+const mots = await (await fetch('mots.json')).json();
+const L = []; for (const m of mots) if (L[m.l] === undefined) L[m.l] = m.a;
+const END = mots.at(-1).b;
+const amb = new THREE.AmbientLight(0xffffff, .5); scene.add(amb);
+camLight.distance = 9; camLight.color.set(0xffe8d0); camLight.intensity = 1.2;
+const G = (x = 0, y = 0, z = 0, p) => { const g = new THREE.Group(); g.position.set(x, y, z); (p || scene).add(g); return g; };
+const pancarte = (txt, fond, w = 2, h = .5) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: texCanvas(256, 64, c => { c.fillStyle = fond; c.fillRect(0, 0, 256, 64); c.fillStyle = '#fff'; c.font = '36px AB'; c.textAlign = 'center'; c.fillText(txt, 128, 46); }, false) }));
+
+// ================= décor =================
+const sol = ground([], 0xffffff); sol.material.map = noiseTex(0x9a948a, 12); sol.material.needsUpdate = true;
+house(-9, -8, -9, 0, { sign: 'BAKERY', color: 0xe0b26a, w: 5 });
+house(9, -8, 9, 0, { sign: 'UNCLE HOUSE', color: 0x7fb3d5, w: 5 });
+const maisonMamie = house(9, 7, 9, 0, { sign: 'GRANDMA AWA', color: 0xe84a8a, w: 4.5 });
+house(-9, 7, -9, 0, { color: 0xf0e6d2, w: 4.5 });
+ville({ zones: [{ x: 0, z: 0, r: 15 }], R: 38, voitures: 0 }); sky_clouds(8);
+// salon de l'oncle dehors : canapé + télé
+const salon = G(6, 0, -3.5); box(1.8, 1.1, .12, mat(0x111111), 0, 1.4, -1.4, salon); const ecr = box(1.6, .9, .02, glowMat(0x2ecc71, 1), 0, 1.4, -1.33, salon);
+box(1.4, .5, .5, mat(0x5d4037), 0, .25, -1.4, salon);
+const canO = G(0, 0, 1.2, salon); box(2.4, .5, 1, mat(0x8e44ad), 0, .45, 0, canO); box(2.4, .9, .3, mat(0x7d3c98), 0, .9, .45, canO); box(.3, .7, 1, mat(0x7d3c98), -1.2, .6, 0, canO); box(.3, .7, 1, mat(0x7d3c98), 1.2, .6, 0, canO);
+// croissants du boulanger (montagne)
+const crGeo = new THREE.TorusGeometry(.14, .07, 6, 10, Math.PI * 1.2);
+const pileC = G(-7, 0, -3.6); for (let i = 0; i < 70; i++) { const a = rnd() * 6.28, r = rnd() * (1 - i / 80) * 1.1, m = new THREE.Mesh(crGeo, mat(0xd99a3a)); m.position.set(Math.cos(a) * r, .1 + i * .02 + rnd() * .1, Math.sin(a) * r); m.rotation.set(rnd() * 3, rnd() * 3, 0); pileC.add(m); }
+box(2.6, .9, 1.4, mat(0x8d6e4b), 0, -.45 + .45, 0, pileC).position.y = .45; pileC.children.forEach(c => { if (c.geometry === crGeo) c.position.y += .9; });
+// marmites de Mamie (pile)
+const marm = G(4.4, 0, 2.6); for (let i = 0; i < 9; i++) { const x = (i % 3 - 1) * .75, y = Math.floor(i / 3) * .6, s = 1 - Math.floor(i / 3) * .1; cyl(.32 * s, .45 * s, mat(0x7f8c8d, { metalness: .6, roughness: .35 }), x * (1 - Math.floor(i / 3) * .25), .23 + y, 0, marm); }
+// frigo du héros
+const frigo = G(-3.4, 0, 3.4); box(.9, 1.9, .8, mat(0xecf0f1, { metalness: .3, roughness: .4 }), 0, .95, 0, frigo); box(.05, .5, .06, mat(0x95a5a6), .3, 1.3, .42, frigo); box(.86, .02, .02, mat(0x95a5a6), 0, 1.15, .41, frigo);
+const notes = particules(30, { couleur: 0x9fd3ff, taille: .22 }, (i, t, v, s) => { const k = (t * .6 + s[0]) % 1; v.set(-3.4 + Math.sin(t * 3 + i) * .4 * k, 2 + k * 1.6, 3.4 + (s[1] - .5) * .5); });
+// marche devant chez moi
+const marche = box(2.4, .35, .9, mat(0xb0a89a), -5.0, .17, 6.3);
+// cuisine de Mamie (le soir)
+const cuis = G(8, 0, 3.6); box(1.8, .1, 1, mat(0x8d6e4b), 0, .95, 0, cuis); for (const [x, z] of [[-.8, -.4], [.8, -.4], [-.8, .4], [.8, .4]]) box(.1, .95, .1, mat(0x6e4b2a), x, .47, z, cuis);
+const marmS = cyl(.35, .45, mat(0x7f8c8d, { metalness: .6, roughness: .35 }), 0, 1.25, 0, cuis); const lampe = new THREE.PointLight(0xffc27a, 0, 8); lampe.position.set(0, 4.2, -1.2); cuis.add(lampe);
+const telMamie = box(.25, .45, .04, mat(0x111111), .6, 1.05, .1, cuis); const telE = box(.21, .38, .01, glowMat(0x2ecc71, 2), 0, 0, .03, telMamie);
+const larmes = particules(40, { couleur: 0x9fd3ff, taille: .1, additif: false }, (i, t, v, s) => { const k = (t * 1.4 + s[0]) % 1; v.set(8 + (s[1] < .5 ? -.18 : .18), 2.45 - k * 1.1, 4.1); });
+const bulles = []; for (let i = 0; i < 8; i++) { const b = pancarte('CALL', ['#27ae60', '#2980b9', '#e67e22', '#8e44ad'][i % 4], .9, .3); scene.add(b); bulles.push(b); }
+const minou = chat(0xe67e22); minou.scale.setScalar(1.6);
+
+// ================= personnages =================
+const heros = styler(ali({ ronde: true, coiffure: 'frise', articule: true }), { tenue: 'gilet', veste: 0xf2f2f2, iris: '#5a3a1a' });
+const telH = box(.32, .58, .05, mat(0x111111), 0, -.75, .15, heros.ra.e); box(.27, .5, .02, glowMat(0xf1c40f, 1.6), 0, 0, .03, telH);
+const oncle = styler(perso({ shirt: 0x27ae60, pants: 0x222222, skin: '#5a3520', ronde: true, articule: true, carrure: 1.6 }), { tenue: 'gilet', veste: 0x27ae60, iris: '#5a3a1a' });
+const telc = box(.06, .22, .4, mat(0x222222), 0, -.7, .15, oncle.ra.e);
+const cousine = styler(perso({ shirt: 0xe84a8a, pants: 0x2a2a40, skin: '#6b4226', ronde: true, articule: true }), { cheveux: 'longs', couleur: 0x111111, tenue: 'gilet', veste: 0xe84a8a, iris: '#5a3a1a' });
+const telCo = box(.32, .58, .05, mat(0x111111), 0, -.75, .15, cousine.ra.e); box(.27, .5, .02, glowMat(0x5dade2, 1.6), 0, 0, .03, telCo); const flash = new THREE.PointLight(0xffffff, 0, 5); flash.position.set(0, 0, .3); telCo.add(flash);
+const mamie = perso({ skin: '#5a3520', shirt: 0x16a085, pants: 0x16a085, hair: 0xdddddd, coiffure: 'foulard', ronde: true, articule: true, lunettes: 0x222222 });
+const boulanger = styler(perso({ shirt: 0xd9c7a8, pants: 0x2a2a40, skin: '#8d5a3b', ronde: true, articule: true, carrure: 1.2 }), { cheveux: 'carre', couleur: 0x111111, tenue: 'uniforme', veste: 0xd9c7a8, iris: '#5a3a1a' });
+box(.5, .4, .5, mat(0xffffff), 0, .55, 0, boulanger.head);
+const tablier = box(.95, 1.0, .06, mat(0xffffff), 0, 1.5, .3, boulanger.g);
+const crMain = new THREE.Mesh(crGeo, mat(0xd99a3a)); crMain.scale.setScalar(1.6); crMain.position.set(0, -.75, .2); boulanger.la.e.add(crMain);
+const voisins = [['herisse', 0x1a1a1a, 0x1e6b3a, '#8d5a3b'], ['meches', 0xc0501a, 0x3d2a1a, '#f0c9a0'], ['carre', 0x111111, 0x1f3a6b, '#6b4226']].map(([c, hc, v, sk]) =>
+  styler(perso({ shirt: v, pants: 0x2a2a40, hair: hc, skin: sk, ronde: true, articule: true }), { cheveux: c, couleur: hc, tenue: 'gilet', veste: v, iris: '#5a3a1a' }));
+const telsV = voisins.map(p => { const t = box(.3, .55, .05, mat(0x111111), 0, -.75, .15, p.ra.e); box(.25, .46, .02, glowMat(0x5dade2, 1.6), 0, 0, .03, t); return t; });
+const tous = [heros, oncle, cousine, mamie, boulanger, ...voisins];
+tous.forEach(p => p.g.rotation.order = 'YXZ');
+const confettis = particules(260, { couleur: 0xffffff, taille: .12 }, (i, t, v, s) => { v.set((s[0] - .5) * 16, 7 - ((t * (.6 + s[1] * .5) + s[2] * 7) % 7), (s[3] - .5) * 12); });
+
+await cinema({ bloom: .5, seuil: .82, rayon: .8, flou: .008 });
+
+// ================= gestes =================
+const pl = (p, x, z, ry = 0, y = 0) => { p.g.visible = true; p.g.position.set(x, y, z); p.g.rotation.set(0, ry, 0); };
+const L_ = i => L[i] ?? END;
+const assis = p => { p.ll.rotation.x = p.rl.rotation.x = -1.5; p.ll.e.rotation.x = p.rl.e.rotation.x = 1.5; };
+const regardeTel = p => { p.ra.rotation.x = -1.3; p.ra.e.rotation.x = -.9; p.ra.rotation.z = .2; p.head.rotation.x = .35; };
+const rire = (p, t, f = 9) => { p.emo = 'joie'; p.bu.rotation.x = .25 + Math.abs(Math.sin(t * f)) * .15; p.head.rotation.x = -.3 + Math.sin(t * f) * .08; p.la.rotation.x = -.6; p.la.e.rotation.x = -1.2; };
+
+// ================= overlay : cartes « BILAN 2026 » =================
+const CARTES = { 1: ['3 000', 'SELFIES', '#e84a8a', '#8e44ad'], 2: ['400 H', 'OF FOOTBALL ON TV', '#27ae60', '#145a32'], 3: ['40 000', 'CROISSANTS', '#e67e22', '#a04000'],
+  4: ['900', 'POTS OF FOOD', '#16a085', '#0e6251'], 5: ['TOP SONG', 'THE FRIDGE', '#5dade2', '#1b4f72'], 6: ['2 MI', 'BEST FRIEND: THE CAT', '#7f8c8d', '#2c3e50'], 9: ['365', 'CALLS TO GRANDMA AWA', '#f1c40f', '#b9770e'] };
+const over = (t, g) => { const W = g.canvas.width, H = g.canvas.height, l = L.findLastIndex(a => a <= t), k = clamp01((t - L[Math.max(l, 0)]) / (L_(l + 1) - L[Math.max(l, 0)]));
+  const c = CARTES[l]; if (!c) return; const a = t - L[l], e = ss(clamp01(a / .35)), x = W * .08, w = W * .84, y = H * .035 + (1 - e) * -H * .2, h = H * .19;
+  g.save(); g.globalAlpha = e; g.translate(W / 2, y + h / 2); g.rotate(-.03); g.translate(-W / 2, -(y + h / 2));
+  const gr = g.createLinearGradient(x, y, x + w, y + h); gr.addColorStop(0, c[2]); gr.addColorStop(1, c[3]); g.fillStyle = gr;
+  g.beginPath(); g.roundRect(x, y, w, h, 40); g.fill(); g.lineWidth = 8; g.strokeStyle = '#111'; g.stroke();
+  g.font = '40px AB'; g.fillStyle = 'rgba(255,255,255,.85)'; g.textAlign = 'left'; g.fillText('MY 2026 WRAPPED', x + 40, y + 58);
+  // gros chiffre qui défile
+  let big = c[0]; const num = parseInt(c[0].replace(/\s/g, '')); if (!isNaN(num)) { const v = Math.round(num * ss(clamp01(a / 1.1))); big = v.toLocaleString('en-US') + c[0].replace(/[\d\s]/g, ''); }
+  g.font = (big.length > 7 ? 110 : 140) + 'px AB'; g.textAlign = 'center'; g.lineWidth = 14; g.strokeStyle = '#111'; g.strokeText(big, W / 2, y + h * .66); g.fillStyle = '#fff'; g.fillText(big, W / 2, y + h * .66);
+  g.font = (c[1].length > 16 ? 44 : 54) + 'px AB'; g.strokeText(c[1], W / 2, y + h * .9); g.fillStyle = '#fff'; g.fillText(c[1], W / 2, y + h * .9); g.restore(); };
+
+run({ mots, chunk: 1, over, fin: ['AND YOU?', 'WHAT LINE OF YOUR YEAR ARE YOU PROUDEST OF?'], shot: t => {
+  const l = L.findLastIndex(a => a <= t), k = clamp01((t - L[Math.max(l, 0)]) / (L_(l + 1) - L[Math.max(l, 0)]));
+  tous.forEach(p => { p.g.visible = false; p.g.rotation.set(0, 0, 0); p.g.position.y = 0; p.head.rotation.set(0, 0, 0); [p.la, p.ra, p.ll, p.rl].forEach(m => { m.rotation.set(0, 0, 0); m.e.rotation.set(0, 0, 0); }); p.bu.rotation.set(0, 0, 0); p.emo = 'neutre'; });
+  const soir = l >= 12, cuir = l === 8 || l === 9; sky(soir ? 0 : cuir ? .55 : 1, cuir); cloudsAt(t, soir ? 0 : .6); amb.intensity = soir ? .18 : .5; camLight.intensity = soir ? 10 : 1.2;
+  ecr.material.emissiveIntensity = l === 11 && k > .35 ? 0 : 1 + Math.sin(t * 7) * .3; minou.visible = false; telH.visible = l >= 5 && l <= 9; telsV.forEach(x => x.visible = l <= 0); telCo.visible = l <= 1 || (l === 10 && k < .4);
+  flash.intensity = 0; tablier.visible = !(l === 11 && k > .55) && l < 12; crMain.visible = l === 3; notes.obj.visible = l === 5; notes.at(t); confettis.obj.visible = l === 9; confettis.at(t);
+  lampe.intensity = soir ? 4 : 0; larmes.obj.visible = l === 12 && k > .45; larmes.at(t); bulles.forEach(b => b.visible = false); telE.material.emissiveIntensity = soir && Math.floor(t * 4) % 2 ? 3 : .4;
+
+  if (l <= 0) { voisins.forEach((p, i) => { pl(p, -2 + i * 2, -1 - (i % 2) * .6, .3 - i * .3); regardeTel(p); p.emo = 'joie'; });
+    pl(heros, .4, 3.2, -.2); heros.emo = 'neutre'; heros.head.rotation.y = Math.sin(t * 1.5) * .4;
+    look(V(lerp(1.4, .6, k), 2.6, 9.6), V(0, 1.8, 0)); focus(8.5); }
+  if (l === 1) { pl(cousine, 1, 0, 0); cousine.ra.rotation.x = -2.2; cousine.ra.e.rotation.x = -.8; cousine.ra.rotation.z = .4; const pose = Math.floor(t * 2.5) % 3;
+    cousine.emo = ['joie', 'surpris', 'joie'][pose]; cousine.head.rotation.z = [-.25, .2, 0][pose]; cousine.head.rotation.y = [.3, -.3, 0][pose]; cousine.la.rotation.x = pose === 2 ? -2.6 : 0;
+    flash.intensity = (t * 2.5) % 1 < .12 ? 5 : 0; look(V(1.4, 2.5, lerp(5.6, 4.8, k)), V(1, 2.3, 0)); focus(5); }
+  if (l === 2) { pl(oncle, 6, -2.3, Math.PI, .2); assis(oncle); oncle.emo = 'joie'; oncle.ra.rotation.x = -1.2; oncle.ra.e.rotation.x = -.6; oncle.la.rotation.x = -2.6 * (Math.sin(t * 3) > .6 ? 1 : 0);
+    look(V(lerp(2.6, 3.0, k), 3.2, -7.4), V(6, 2.5, -2.4)); focus(6.6); }
+  if (l === 3) { pl(boulanger, -5.4, -2.2, .25); boulanger.emo = 'joie'; boulanger.la.rotation.x = -1.6 - Math.abs(Math.sin(t * 4)) * .5; boulanger.la.e.rotation.x = -1.4; boulanger.la.rotation.z = -.3;
+    look(V(-3.0, 2.8, 2.8), V(-6.2, 2.4, -2.6)); focus(6.4); }
+  if (l === 4) { pl(mamie, 4.4, 3.8, Math.PI); mamie.emo = 'joie'; mamie.la.rotation.x = mamie.ra.rotation.x = -.6; mamie.la.rotation.z = -.6; mamie.ra.rotation.z = .6;
+    look(V(lerp(2.6, 3.2, k), 3.0, lerp(-3.2, -2.6, k)), V(4.4, 2.3, 3.0)); focus(6.6); }
+  if (l === 5) { pl(heros, -2.2, 3.4, -.5); regardeTel(heros); heros.emo = 'surpris'; frigo.position.x = -3.4 + Math.sin(t * 60) * .01;
+    look(V(-1.8, 2.6, lerp(9, 8.2, k)), V(-2.8, 2.4, 3.4)); focus(5.4); }
+  if (l === 6) { pl(heros, -5.0, 6.3, 0, .35); assis(heros); heros.g.position.y = .35; heros.emo = 'triste'; heros.ra.rotation.x = -1.3; heros.ra.e.rotation.x = -.9;
+    minou.visible = true; minou.position.set(-3.8, .35, 6.4); minou.rotation.y = Math.PI; minou.userData.queue.rotation.z = Math.sin(t * 3) * .3;
+    look(V(lerp(-3.4, -4.0, k), 2.9, 12.6), V(-4.5, 2.6, 6.3)); focus(6.4); }
+  if (l === 7) { [cousine, oncle, boulanger, mamie, ...voisins].forEach((p, i) => { pl(p, -3 + (i % 4) * 1.7, 1.6 - Math.floor(i / 4) * 1.5, (i % 4 - 1.5) * .15); rire(p, t + i, 8 + i); });
+    minou.visible = true; minou.position.set(.2, 0, 3.4); minou.rotation.y = -Math.PI / 2; minou.userData.tete.rotation.z = Math.sin(t * 12) * .25; minou.userData.queue.rotation.z = Math.sin(t * 10) * .4;
+    look(V(lerp(-1.4, -.4, k), 2.6, 11), V(-.6, 1.5, 1)); focus(9); }
+  if (l === 8) { pl(heros, 0, 2, 0); regardeTel(heros); heros.emo = 'surpris'; heros.ra.rotation.x = -1.6; heros.head.rotation.x = .2;
+    look(V(.3, 2.5, lerp(7, 4.2, ss(k))), V(0, 2.2, 2)); focus(lerp(5, 2.4, ss(k))); }
+  if (l === 9) { pl(heros, 0, 2, 0); heros.emo = 'joie'; heros.ra.rotation.x = -2.4; heros.ra.e.rotation.x = -.4; heros.ra.rotation.z = .2;
+    look(V(-.4, 2.0, lerp(4.4, 5.6, k)), V(0, 2.4, 2)); focus(3.8); }
+  if (l === 10) { pl(cousine, 1, 0, 0); cousine.emo = 'triste'; cousine.head.rotation.x = .25; if (k < .4) { cousine.ra.rotation.x = -1.4; cousine.ra.e.rotation.x = -.6; }
+    look(V(1.3, 2.5, lerp(4.6, 5.2, k)), V(1, 2.2, 0)); focus(4.8); }
+  if (l === 11) { if (k < .5) { pl(oncle, 6, -2.3, Math.PI, .2); assis(oncle); oncle.emo = 'surpris'; oncle.ra.rotation.x = -1.5; look(V(8.2, 2.6, -6.2), V(6, 1.8, -2.4)); }
+    else { pl(boulanger, -5.4, -2.2, .35); boulanger.emo = 'triste'; boulanger.la.rotation.x = boulanger.ra.rotation.x = -1.0 * ss(clamp01((k - .5) * 4)); look(V(-3.0, 2.8, 2.8), V(-6.2, 2.4, -2.6)); }
+    focus(5); }
+  if (l === 12) { pl(mamie, 8, 4.6, Math.PI); mamie.emo = k < .45 ? 'surpris' : 'triste'; mamie.ra.rotation.x = -1.6; mamie.ra.e.rotation.x = -.9; mamie.head.rotation.x = .2;
+    bulles.forEach((b, i) => { const a = clamp01(k * 9 - i); b.visible = a > 0; b.position.set(8 + (i % 2 ? 1 : -1) * (1.1 + (i % 3) * .3), 2.4 + Math.floor(i / 2) * .5 + a * .3, 3.6); b.rotation.y = Math.PI; b.scale.setScalar(ss(a)); });
+    look(V(lerp(7.4, 7.7, k), 2.8, lerp(-1.6, -.8, k)), V(8, 2.2, 2.8)); focus(4.4); }
+  bulles.forEach(b => { if (b.visible) b.lookAt(cam.position); });
+  if (l >= 13) { pl(heros, 0, 2, 0); heros.emo = 'joie'; heros.ra.rotation.x = -1.4; heros.ra.e.rotation.x = -.6; camLight.intensity = 14; look(V(.2, 2.4, lerp(5.2, 4.4, k)), V(0, 2.2, 2)); focus(3.4); }
+  alive(heros, t, mots, 'x');
+} });
+</script></body></html>
