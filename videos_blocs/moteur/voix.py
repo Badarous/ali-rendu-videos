@@ -34,9 +34,13 @@ VOIX = {  # nom -> (voix, débit, hauteur)
     'mere': ('fr-FR-DeniseNeural', '+15%', '+0Hz'),
     'policier': ('fr-FR-HenriNeural', '+0%', '-8Hz'),
     'rappeur': ('fr-FR-RemyMultilingualNeural', '-5%', '-22Hz'),
+    'commentateur': ('fr-FR-HenriNeural', '+22%', '+8Hz'),
+    'meteo': ('fr-FR-DeniseNeural', '+12%', '+4Hz'),
 }
 # VOIX_LANG=en : versions anglaises (chaîne anglaise d'Ali). Persos africains : voix anglaises du Nigeria.
 VOIX_EN = {
+    'meteo': ('en-US-JennyNeural', '+10%', '+4Hz'),
+    'commentateur': ('en-US-ChristopherNeural', '+18%', '+6Hz'),
     'statue': ('en-US-GuyNeural', '-12%', '-28Hz'), 'awa': ('en-US-AnaNeural', '+5%', '+0Hz'), 'enfant': ('en-US-AnaNeural', '+5%', '+6Hz'), 'oncle': ('en-US-ChristopherNeural', '-10%', '-16Hz'),
     'narrateur': ('en-US-GuyNeural', '+8%', '+0Hz'), 'narratrice': ('en-US-AvaNeural', '-4%', '-2Hz'),
     'bellemere': ('en-NG-EzinneNeural', '-4%', '-12Hz'), 'aicha': ('en-US-EmmaNeural', '+0%', '+4Hz'),

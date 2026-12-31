@@ -1,0 +1,123 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<script type="importmap">{"imports":{"three":"/moteur/node_modules/three/build/three.module.js"}}</script>
+</head><body>
+<script type="module">
+// « En janvier, tout le monde reprend le sport… sauf moi » (n°47, 15/01). Nouvelle approche : JOUR 1 / JOUR 15 + jauge de motivation de chacun.
+import { THREE, scene, cam, camLight, look, box, cyl, sph, mat, sky, perso, ali, alive, run, cinema, focus, ss, clamp01, lerp, V, setSeed, rnd,
+  ground, house, ville, sky_clouds, cloudsAt, noiseTex, texCanvas, velo } from '/moteur/blocs.js';
+import { styler } from '/moteur/style.js';
+import { ENSEIGNES as __ENS } from '/moteur/blocs.js';
+__ENS.splice(0, __ENS.length, 'AWA SHOP', 'PHARMACY', 'HAIR SALON', 'PHONES', 'BAKERY', 'RESTAURANT', 'TAILOR', 'GROCERY', 'CAFE', 'GARAGE', 'BANK', 'HOTEL');
+setSeed(4713);
+const mots = await (await fetch('mots.json')).json();
+const L = []; for (const m of mots) if (L[m.l] === undefined) L[m.l] = m.a;
+const END = mots.at(-1).b;
+scene.add(new THREE.AmbientLight(0xffffff, .5));
+camLight.distance = 9; camLight.color.set(0xffe8d0); camLight.intensity = 1.2;
+const G = (x = 0, y = 0, z = 0, p) => { const g = new THREE.Group(); g.position.set(x, y, z); (p || scene).add(g); return g; };
+const pancarte = (txt, fond, w = 2, h = .5) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: texCanvas(256, 64, c => { c.fillStyle = fond; c.fillRect(0, 0, 256, 64); c.fillStyle = '#fff'; c.font = '36px AB'; c.textAlign = 'center'; c.fillText(txt, 128, 46); }, false) }));
+
+// ================= décor =================
+const sol = ground([], 0xffffff); sol.material.map = noiseTex(0x9a948a, 12); sol.material.needsUpdate = true;
+house(-9, -8, -9, 0, { sign: 'BAKERY', color: 0xe0b26a, w: 5 });
+const toit = house(9, 7, 9, 0, { color: 0xe84a8a, w: 4, h: 3.4, flat: true });
+house(9, -8, 9, 0, { sign: 'UNCLE HOUSE', color: 0x7fb3d5, w: 5 });
+ville({ zones: [{ x: 0, z: 0, r: 15 }], R: 38, voitures: 0 }); sky_clouds(8);
+// salon de l'oncle (en plein air, devant chez lui) : télé + vélo d'appartement
+const salon = G(6, 0, -3.5); box(1.8, 1.1, .12, mat(0x111111), 0, 1.4, -1.4, salon); const ecr = box(1.6, .9, .02, mat(0x2a6fdb, { emissive: 0x2a6fdb, emissiveIntensity: 1 }), 0, 1.4, -1.33, salon);
+box(1.4, .5, .5, mat(0x5d4037), 0, .25, -1.4, salon);
+const vel = velo(0xc0392b); salon.add(vel); vel.rotation.y = Math.PI / 2; vel.position.set(0, .25, .4); box(.5, .25, 1.8, mat(0x333333), 0, .12, .4, salon);
+const linge = G(0, 0, 0, salon); [[0xe74c3c, -.3], [0xf1c40f, .1], [0x3498db, .5], [0xffffff, .85]].forEach(([c, z]) => box(.04, .7, .45, mat(c), .02, 1.0, z, linge)); linge.position.set(0, .15, 0);
+// canapé du héros
+const canape = G(-4, 0, 3); box(2.4, .5, 1, mat(0x8e44ad), 0, .45, 0, canape); box(2.4, .9, .3, mat(0x7d3c98), 0, .9, -.45, canape); box(.3, .7, 1, mat(0x7d3c98), -1.2, .6, 0, canape); box(.3, .7, 1, mat(0x7d3c98), 1.2, .6, 0, canape);
+// sacs de farine
+const sac = () => { const s = G(); box(.7, .45, .45, mat(0xf3ede0), 0, 0, 0, s); const p = pancarte('FLOUR', '#c0392b', .55, .14); p.position.set(0, 0, .23); s.add(p); return s; };
+const pile = G(-7, 0, -4.5); for (let i = 0; i < 6; i++) { const s = sac(); s.position.set((i % 2) * .75 - .35, .23 + Math.floor(i / 2) * .46, 0); pile.add(s); }
+// arrêt de bus à 10 m
+const arret = G(-1, 0, -6); box(.12, 2.6, .12, mat(0x888888), 0, 1.3, 0, arret); const pb = pancarte('BUS', '#1f6fb2', .8, .5); pb.position.set(0, 2.5, .07); arret.add(pb);
+const bus = G(-1, 0, -7.6); box(6, 2.4, 2.2, mat(0xf1c40f), 0, 1.5, 0, bus); for (let i = 0; i < 4; i++) box(1, .8, .05, mat(0x9fd3ff), -2 + i * 1.3, 1.9, 1.12, bus);
+
+// ================= personnages =================
+const heros = styler(ali({ ronde: true, coiffure: 'frise', articule: true }), { tenue: 'gilet', veste: 0xf2f2f2, iris: '#5a3a1a' });
+const croissant = box(.5, .16, .22, mat(0xd99a3a), .05, -.6, .66, heros.head);
+const oncle = styler(perso({ shirt: 0x27ae60, pants: 0x222222, skin: '#5a3520', ronde: true, articule: true, carrure: 1.6 }), { tenue: 'gilet', veste: 0x27ae60, iris: '#5a3a1a' });
+const bandeau = box(1.02, .16, 1.02, mat(0xe74c3c), 0, .42, 0, oncle.head);
+const cousine = styler(perso({ shirt: 0xe84a8a, pants: 0x2a2a40, skin: '#6b4226', ronde: true, articule: true }), { cheveux: 'longs', couleur: 0x111111, tenue: 'gilet', veste: 0xe84a8a, iris: '#5a3a1a' });
+const montres = [0, 1, 2].map(i => box(.32, .1, .32, mat([0x111111, 0x2ecc71, 0x3498db][i], { emissive: [0x333333, 0x2ecc71, 0x3498db][i], emissiveIntensity: .6 }), 0, -.25 - i * .14, 0, cousine.la.e));
+const mamie = perso({ skin: '#5a3520', shirt: 0x16a085, pants: 0x16a085, hair: 0xdddddd, coiffure: 'foulard', ronde: true, articule: true, lunettes: 0x222222 });
+const boulanger = styler(perso({ shirt: 0xffffff, pants: 0x2a2a40, skin: '#8d5a3b', ronde: true, articule: true, carrure: 1.2 }), { cheveux: 'carre', couleur: 0x111111, tenue: 'uniforme', veste: 0xffffff, iris: '#5a3a1a' });
+box(.5, .4, .5, mat(0xffffff), 0, .55, 0, boulanger.head);
+const sacTenu = sac(); sacTenu.scale.setScalar(1.3); scene.add(sacTenu);
+const sacsHeros = [sac(), sac(), sac()]; sacsHeros.forEach(s => { s.scale.setScalar(1.25); scene.add(s); });
+const tel = box(.5, .9, .08, mat(0x111111), 0, 0, 0); const flash = new THREE.PointLight(0xffffff, 0, 6); tel.add(flash); scene.add(tel);
+const voisins = [['herisse', 0x1a1a1a, 0x1e6b3a, '#8d5a3b'], ['meches', 0xc0501a, 0x3d2a1a, '#f0c9a0'], ['carre', 0x111111, 0x1f3a6b, '#6b4226']].map(([c, hc, v, sk]) =>
+  styler(perso({ shirt: v, pants: 0x2a2a40, hair: hc, skin: sk, ronde: true, articule: true }), { cheveux: c, couleur: hc, tenue: 'gilet', veste: v, iris: '#5a3a1a' }));
+const tous = [heros, oncle, cousine, mamie, boulanger, ...voisins];
+tous.forEach(p => p.g.rotation.order = 'YXZ');
+
+await cinema({ bloom: .45, seuil: .85, rayon: .8, flou: .008 });
+
+// ================= gestes =================
+const pl = (p, x, z, ry = 0, y = 0) => { p.g.visible = true; p.g.position.set(x, y, z); p.g.rotation.set(0, ry, 0); };
+const L_ = i => L[i] ?? END;
+const marche = (p, t, f = 1.6, a = .5) => { const ph = t * f * Math.PI * 2, s = Math.sin(ph); p.ll.rotation.x = s * a; p.rl.rotation.x = -s * a; p.ll.e.rotation.x = Math.max(0, -s) * a * 1.2; p.rl.e.rotation.x = Math.max(0, s) * a * 1.2;
+  p.la.rotation.x = -s * a; p.ra.rotation.x = s * a; p.la.e.rotation.x = p.ra.e.rotation.x = -.6; p.g.position.y += Math.abs(Math.cos(ph)) * .06 * a * 2; };
+const pedale = (p, t, v = 2) => { const ph = t * v * Math.PI * 2; p.ll.rotation.x = -1.3 + Math.sin(ph) * .45; p.rl.rotation.x = -1.3 - Math.sin(ph) * .45; p.ll.e.rotation.x = 1.4 + Math.cos(ph) * .4; p.rl.e.rotation.x = 1.4 - Math.cos(ph) * .4;
+  p.la.rotation.x = p.ra.rotation.x = -1.1; p.la.e.rotation.x = p.ra.e.rotation.x = -.3; p.bu.rotation.x = .35; };
+const assis = p => { p.ll.rotation.x = p.rl.rotation.x = -1.5; p.ll.e.rotation.x = p.rl.e.rotation.x = 1.5; };
+const arbre = (p, t) => { p.rl.rotation.x = -.5; p.rl.rotation.z = -1.1; p.rl.e.rotation.x = 1.9; p.la.rotation.x = p.ra.rotation.x = -3.0; p.la.rotation.z = .55; p.ra.rotation.z = -.55; p.la.e.rotation.x = p.ra.e.rotation.x = -.3;
+  p.bu.rotation.z = Math.sin(t * 1.3) * .03; };
+const porte = (p, s, t, hauteur = 1) => { p.la.rotation.x = p.ra.rotation.x = -2.9 * hauteur; p.la.rotation.z = .3; p.ra.rotation.z = -.3; p.la.e.rotation.x = p.ra.e.rotation.x = -.4;
+  p.g.updateMatrixWorld(true); const v = new THREE.Vector3(0, 3.45 * hauteur + .1, .1).applyMatrix4(p.g.matrixWorld); s.visible = true; s.position.copy(v); s.rotation.y = p.g.rotation.y; };
+const muscles = (p, k) => [p.la, p.ra].forEach(a => a.scale.set(1 + .45 * k, 1, 1 + .45 * k));
+
+// ================= overlay : JOUR 1 / JOUR 15 + jauges =================
+const JAUGE = { 1: 'oncle', 2: 'cousine', 3: 'mamie', 4: 'boulanger', 6: 'oncle', 7: 'cousine', 8: 'mamie', 9: 'boulanger', 10: 'heros', 11: 'heros' };
+const over = (t, g) => { const W = g.canvas.width, H = g.canvas.height, l = L.findLastIndex(a => a <= t), k = clamp01((t - L[Math.max(l, 0)]) / (L_(l + 1) - L[Math.max(l, 0)]));
+  const tampon = (txt, c, a) => { g.save(); g.translate(W * .5, H * .17); g.rotate(-.08); const s = 1 + (1 - ss(clamp01(a / .25))) * 1.5; g.scale(s, s); g.globalAlpha = clamp01(a / .2);
+    g.font = '130px AB'; g.textAlign = 'center'; g.lineWidth = 16; g.strokeStyle = '#111'; g.strokeText(txt, 0, 40); g.fillStyle = c; g.fillText(txt, 0, 40); g.restore(); };
+  if (l >= 1 && l <= 5) tampon('DAY 1', '#2ecc71', t - L[1]);
+  if (l >= 6 && l <= 9) tampon('DAY 15', '#e74c3c', t - L[6]);
+  if (l >= 10 && l <= 11) tampon('FEBRUARY', '#f1c40f', t - L[10]);
+  const qui = JAUGE[l]; if (qui) { const avant = l <= 5, hero = qui === 'heros', v = hero ? lerp(.05, 1, ss(k)) : avant ? 1 : lerp(1, .04, ss(clamp01(k * 2)));
+    const x = W * .12, y = H * .3, w = W * .76; g.save(); g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(x - 10, y - 60, w + 20, 110);
+    g.font = '40px AB'; g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(hero ? 'MUSCLES' : 'MOTIVATION', x, y - 15); g.fillStyle = '#333'; g.fillRect(x, y, w, 34);
+    g.fillStyle = v > .5 ? '#2ecc71' : v > .2 ? '#f39c12' : '#e74c3c'; g.fillRect(x, y, w * v, 34); g.textAlign = 'right'; g.fillStyle = '#fff'; g.fillText(Math.round(v * 100) + ' %', x + w, y - 15); g.restore(); } };
+
+run({ mots, chunk: 1, over, fin: ['AND YOU?', 'HOW MANY DAYS DID YOUR WORKOUT RESOLUTION LAST?'], shot: t => {
+  const l = L.findLastIndex(a => a <= t), k = clamp01((t - L[Math.max(l, 0)]) / (L_(l + 1) - L[Math.max(l, 0)]));
+  tous.forEach(p => { p.g.visible = false; p.g.rotation.set(0, 0, 0); p.g.position.y = 0; p.head.rotation.set(0, 0, 0); [p.la, p.ra, p.ll, p.rl].forEach(m => { m.rotation.set(0, 0, 0); m.e.rotation.set(0, 0, 0); m.scale.set(1, 1, 1); }); p.bu.rotation.set(0, 0, 0); p.emo = 'neutre'; });
+  sky(1); cloudsAt(t, .6); croissant.visible = l === 5 || l === 0; linge.visible = l === 6; sacTenu.visible = false; sacsHeros.forEach(s => s.visible = false); tel.visible = false; flash.intensity = 0; bus.visible = l === 7;
+  ecr.material.emissiveIntensity = .8 + Math.sin(t * 7) * .2;
+
+  if (l <= 0) { pl(heros, -4, 3.1, 0); assis(heros); heros.g.position.y = .2; heros.emo = 'joie'; voisins.forEach((p, i) => { pl(p, lerp(-6, 6, (k + i * .33) % 1), -1 - i * .8, Math.PI / 2); marche(p, t + i, 2.2, .8); p.emo = 'joie'; });
+    look(V(-3.2, 2.3, 7.4), V(-3.8, 1.6, 2.6)); focus(4.6); }
+  if (l === 1) { pl(oncle, 6, -3.25, Math.PI, .45); pedale(oncle, t, 2.2); oncle.emo = 'joie'; vel.userData.roues.forEach(r => r.rotation.z = -t * 9);
+    look(V(lerp(9.6, 9.2, k), 2.6, -6.4), V(6, 2.2, -3.2)); focus(4.6); }
+  if (l === 2) { pl(cousine, 2, lerp(4, -2, k), Math.PI, 0); marche(cousine, t, 2.6, .9); cousine.emo = 'joie'; cousine.la.rotation.x = -1.3; cousine.la.e.rotation.x = -1.6; cousine.head.rotation.x = .3 * ss(clamp01((k - .4) * 4));
+    look(V(3.2, 2.4, lerp(-2.5, -8, k)), V(2, 1.8, lerp(4, -2, k))); focus(6.4); }
+  if (l === 3) { const y = toit.h + .2; pl(mamie, 9, 7, Math.PI, y); arbre(mamie, t); mamie.emo = 'joie'; look(V(8.4, y + 1.4, 1.4), V(9, y + 2.6, 7)); focus(5.6); }
+  if (l === 4) { pl(boulanger, -7, -2.6, 0); porte(boulanger, sacTenu, t, .55 + .45 * ss(Math.abs(Math.sin(t * 1.6)))); boulanger.emo = 'joie';
+    tel.visible = true; tel.position.set(-5.6, 2.2, .2); tel.rotation.y = -.7; flash.intensity = (t * 3) % 1 < .1 ? 4 : 0;
+    look(V(-6, 2.5, 3.6), V(-7, 2.2, -2.6)); focus(6.2); }
+  if (l === 5) { pl(heros, -4, 3.1, 0); assis(heros); heros.g.position.y = .2; heros.emo = 'joie'; heros.head.rotation.y = Math.sin(t * .8) * .3;
+    look(V(-3.6, 2.1, lerp(7.6, 6.8, k)), V(-4, 1.7, 3)); focus(4.2); }
+  if (l === 6) { pl(oncle, 4.2, -2.2, .9); oncle.emo = 'triste'; look(V(7.6, 2.6, 3.4), V(4.6, 2.5, -2.2)); focus(6.4); }
+  if (l === 7) { pl(cousine, -1.4, -5.3, -.2); cousine.emo = 'joie'; cousine.ra.rotation.x = -2.6; montres.forEach(m => m.visible = false); bus.position.x = lerp(6, -1, ss(clamp01(k * 1.6)));
+    look(V(1.5, 2.3, -.2), V(-1.2, 1.8, -5.6)); focus(5.6); }
+  montres.forEach(m => m.visible = l !== 7);
+  if (l === 8) { const y = toit.h + .2; pl(mamie, 9, 7, Math.PI, y); arbre(mamie, t); mamie.emo = 'colere';
+    voisins.forEach((p, i) => { pl(p, 7 + i * 1.3, 3.4 - (i % 2) * .4, 0); p.emo = 'surpris'; p.head.rotation.x = -.5; p.ra.rotation.x = i === 1 ? -2.6 : 0; });
+    look(V(lerp(15, 14.4, k), 3.4, 1), V(9, y + 1.4, 5.8)); focus(8.5); }
+  if (l === 9) { pl(boulanger, -5.6, -2.6, .3); boulanger.emo = 'triste'; boulanger.bu.rotation.x = .9; boulanger.head.rotation.x = -.6; boulanger.la.rotation.x = .3; boulanger.ra.rotation.x = .9;
+    pl(heros, -3.6, -1.6, -.5); porte(heros, sacTenu, t, 1); heros.emo = 'joie'; boulanger.g.rotation.y = .5; look(V(-4.4, 2.8, 5.4), V(-4.6, 2, -2)); focus(6.6); }
+  if (l === 10) { const z = lerp(-5, 2.5, k); pl(heros, -1, z, 0); marche(heros, t, 1.8, .6); porte(heros, sacsHeros[0], t, 1);
+    sacsHeros[1].visible = true; sacsHeros[1].position.copy(sacsHeros[0].position); sacsHeros[1].position.y += .58; sacsHeros[1].rotation.y = .2;
+    muscles(heros, .3 + k * .5); heros.emo = 'joie'; look(V(-.2, 2.9, z + 7), V(-1, 2.3, z)); focus(7); }
+  if (l === 11) { pl(heros, 0, 1, 0); heros.emo = 'joie'; muscles(heros, 1); const e = ss(clamp01(k * 3)); heros.la.rotation.x = heros.ra.rotation.x = -2.9 * e; heros.la.rotation.z = -.35 * e; heros.ra.rotation.z = .35 * e; heros.la.e.rotation.x = heros.ra.e.rotation.x = -1.4 * e; heros.g.position.y = Math.abs(Math.sin(t * 5)) * .25 * e; [oncle, cousine, boulanger].forEach((p, i) => { pl(p, (i - 1) * 2, -2.2, 0); p.emo = 'surpris'; }); oncle.g.position.x = -2.4;
+    look(V(.4, 2.6, lerp(9, 7.5, k)), V(0, 2, .5)); focus(7.5); }
+  if (l >= 12) { pl(heros, 0, 1, 0); heros.emo = 'joie'; muscles(heros, 1); heros.ra.rotation.x = -1.4; heros.ra.e.rotation.x = -.6; look(V(.2, 2.3, lerp(5, 4.2, k)), V(0, 2.2, 1)); focus(2.6); }
+  alive(heros, t, mots, 'x');
+} });
+</script></body></html>
