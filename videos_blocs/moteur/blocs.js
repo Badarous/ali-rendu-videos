@@ -28,7 +28,7 @@ export function texCanvas(w, h, draw, nearest = true) {
 // ---------- rendu ----------
 export const scene = new THREE.Scene();
 export const gl = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-gl.setSize(W, H); gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; gl.toneMapping = THREE.ACESFilmicToneMapping;
+gl.setSize(W, H); gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = .9;
 const out = document.createElement('canvas'); out.width = W; out.height = H; document.body.appendChild(out);
 export const ctx = out.getContext('2d');
 export const cam = new THREE.PerspectiveCamera(45, W / H, .1, 400);
@@ -376,6 +376,9 @@ function signe() { ctx.save(); ctx.globalAlpha = .75; ctx.font = '44px AB'; ctx.
 // chunk : mots par sous-titre (1 = un mot à la fois, style « bête qui marche »)
 // ---------- look « cinéma » (Ali 21/12, style apexloop3) : halo sur ce qui brille + arrière-plan flou ----------
 // await cinema({bloom, flou}) dans scene.html ; focus(d) dans shot(t) = distance nette en mètres
+// Étalonnage final (Ali 01/01, réanalyse apexloop3) : la réf est plus sombre (luminosité ~74/255 contre ~120 chez nous) et bien plus saturée (~160 contre ~85).
+// ETALONNAGE.f = filtre canvas appliqué à chaque image ; une scène peut le changer (ETALONNAGE.f = 'none').
+export const ETALONNAGE = { f: 'saturate(1.35) contrast(1.08) brightness(.92)' };
 let composer = null, bokeh = null;
 export async function cinema({ bloom = 1.1, seuil = .82, rayon = .5, flou = .006 } = {}) {
   const J = '/moteur/node_modules/three/examples/jsm/postprocessing/';
@@ -383,7 +386,8 @@ export async function cinema({ bloom = 1.1, seuil = .82, rayon = .5, flou = .006
     ['EffectComposer', 'RenderPass', 'UnrealBloomPass', 'BokehPass', 'OutputPass'].map(f => import(J + f + '.js')));
   composer = new EffectComposer(gl); composer.setSize(W, H);
   composer.addPass(new RenderPass(scene, cam));
-  composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), bloom, rayon, seuil));
+  // Ali 01/01 : « moins brillant, des parties trop brillantes pour rien » -> halo divisé par ~2,5, seuil haut : seules les vraies lumières brillent
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), Math.min(bloom * .4, .35), Math.min(rayon, .5), Math.max(seuil, .92)));
   if (flou) { bokeh = new BokehPass(scene, cam, { focus: 8, aperture: flou, maxblur: .012 }); composer.addPass(bokeh); }
   composer.addPass(new OutputPass());
 }
@@ -395,7 +399,7 @@ export async function run({ mots, shot, fin = ['PARTIE 2', 'DEMAIN'], tail = 1.6
   await document.fonts.load('86px AB'); await document.fonts.load('44px PS');
   if (before) await before();
   window.END = END;
-  window.frame = t => { shot(t); composer ? composer.render() : gl.render(scene, cam); ctx.drawImage(gl.domElement, 0, 0); if (window.PROPRE) return out.toDataURL('image/jpeg', .92);   // --propre : image sans texte (couvertures)
+  window.frame = t => { shot(t); composer ? composer.render() : gl.render(scene, cam); ctx.filter = ETALONNAGE.f; ctx.drawImage(gl.domElement, 0, 0); ctx.filter = 'none'; if (window.PROPRE) return out.toDataURL('image/jpeg', .92);   // --propre : image sans texte (couvertures)
     subs(t); signe(); if (fin) endCard(t, END, ...fin); if (over) over(t, ctx); return out.toDataURL('image/jpeg', .92); };
   window.READY = true;
 }

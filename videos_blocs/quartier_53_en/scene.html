@@ -1,0 +1,160 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<script type="importmap">{"imports":{"three":"/moteur/node_modules/three/build/three.module.js"}}</script>
+</head><body>
+<script type="module">
+// « Le troisième lundi de janvier (Blue Monday), tout le monde déprime… sauf moi » (n°53). Même fichier pour FR et EN (langue lue dans mots.json).
+// Approche nouvelle : tout gris sous la pluie, puis cassure à l'enceinte (lumières de couleur, vraies danses de moteur/danse.js).
+import { THREE, scene, cam, camLight, look, box, cyl, sph, mat, sky, perso, ali, alive, run, cinema, focus, ss, clamp01, lerp, V, setSeed, rnd,
+  ground, house, ville, sky_clouds, cloudsAt, noiseTex, texCanvas, walk, ENSEIGNES } from '/moteur/blocs.js';
+import { styler } from '/moteur/style.js';
+import { glowMat, particules } from '/moteur/vfx.js';
+import { danse } from '/moteur/danse.js';
+setSeed(5353);
+const mots = await (await fetch('mots.json')).json();
+const EN = mots[0].t === 'In', T = (fr, en) => EN ? en : fr;
+if (EN) ENSEIGNES.splice(0, ENSEIGNES.length, 'AWA SHOP', 'PHARMACY', 'HAIR SALON', 'PHONES', 'BAKERY', 'RESTAURANT', 'TAILOR', 'GROCERY', 'CAFE', 'GARAGE', 'BANK', 'HOTEL');
+const L = []; for (const m of mots) if (L[m.l] === undefined) L[m.l] = m.a;
+const END = mots.at(-1).b;
+const amb = new THREE.AmbientLight(0xffffff, .5); scene.add(amb);
+camLight.distance = 9; camLight.color.set(0xffe8d0); camLight.intensity = 1.2;
+const G = (x = 0, y = 0, z = 0, p) => { const g = new THREE.Group(); g.position.set(x, y, z); (p || scene).add(g); return g; };
+
+// ================= décor : la place sous la pluie =================
+const sol = ground([], 0xffffff); sol.material.map = noiseTex(0x7d858a, 12); sol.material.needsUpdate = true;
+const place = cyl(3.2, .06, mat(0x9a948a, { roughness: .35, metalness: .2 }), 0, .03, 0, null, 32);
+house(-6, -9, -6, 0, { sign: T('CHEZ TONTON', 'UNCLE HOUSE'), color: 0x7fb3d5, w: 5, h: 4.6 });
+const banque = house(3, -9, 3, 0, { sign: T('BANQUE', 'BANK'), color: 0xc9c2b4, w: 5 });
+house(9, 6, 0, 6, { sign: T('CHEZ MAMIE AWA', 'GRANDMA AWA'), color: 0xe84a8a, w: 4.5 });
+house(-9, 5, 0, 5, { sign: T('BOULANGERIE', 'BAKERY'), color: 0xe0b26a, w: 4.5 });
+ville({ zones: [{ x: 0, z: 0, r: 14 }], R: 38, voitures: 0 }); sky_clouds(12);
+const flaques = G(); for (let i = 0; i < 9; i++) cyl(.5 + rnd() * .5, .02, mat(0x8fa9bf, { roughness: .1, metalness: .4 }), (rnd() - .5) * 10, .07, (rnd() - .5) * 8, flaques, 18);
+const flaqueB = cyl(1.0, .02, mat(0x8fa9bf, { roughness: .1, metalness: .4 }), -5.6, .075, 4.2, null, 20);
+// distributeur de billets sur la façade de la banque
+const atmTex = texCanvas(256, 200, c => { c.fillStyle = '#0d2b55'; c.fillRect(0, 0, 256, 200); c.fillStyle = '#9fd3ff'; c.font = '30px AB'; c.textAlign = 'center'; c.fillText(T('SOLDE', 'BALANCE'), 128, 70);
+  c.fillStyle = '#ff5a4a'; c.font = '52px AB'; c.fillText(T('0,00 €', '$0.00'), 128, 140); }, false);
+const atm = G(3, 0, -7.42); box(1.0, 1.9, .2, mat(0x5d6d7e, { metalness: .5, roughness: .4 }), 0, .95, 0, atm);
+const atmEcran = new THREE.Mesh(new THREE.PlaneGeometry(.7, .55), new THREE.MeshBasicMaterial({ map: atmTex })); atmEcran.position.set(0, 1.35, .11); atm.add(atmEcran);
+box(.6, .05, .1, mat(0x111111), 0, .9, .12, atm); const atmLum = new THREE.PointLight(0x8fb8ff, 3, 5); atmLum.position.set(0, 1.6, 1.2); atm.add(atmLum);
+// pigeons sur un banc
+const banc = G(-1.2, 0, 3.6); box(2.4, .1, .6, mat(0x6b4a2b), 0, .6, 0, banc); box(2.4, .5, .08, mat(0x6b4a2b), 0, .95, -.28, banc); for (const x of [-1, 1]) box(.1, .6, .5, mat(0x333333), x, .3, 0, banc);
+const pigeons = [0, 1, 2].map(i => { const g = G(-.7 + i * .7, .65, 0, banc); box(.3, .24, .42, mat(0x8a8f99), 0, .14, 0, g); const t = G(0, .32, .2, g); sph(.11, mat(0x6f7480), 0, 0, 0, t, 1); box(.05, .04, .1, mat(0xf2b134), 0, -.02, .12, t);
+  box(.04, .04, .02, mat(0xff5a1a), .06, .03, .09, t); box(.04, .04, .02, mat(0xff5a1a), -.06, .03, .09, t); return { g, t }; });
+// Mamie Awa devant sa télé
+const salon = G(6.4, 0, 6.2); const chaise = G(.8, 0, 0, salon); box(.8, .1, .8, mat(0x8e44ad), 0, .55, 0, chaise); box(.8, .8, .1, mat(0x8e44ad), .35, .95, 0, chaise).rotation.y = Math.PI / 2;
+const tvTex = texCanvas(256, 160, c => { c.fillStyle = '#000'; c.fillRect(0, 0, 256, 160); c.fillStyle = '#fff'; c.font = '46px AB'; c.textAlign = 'center'; c.fillText(T('FIN', 'THE END'), 128, 95); }, false);
+const tv = G(-1.2, 0, 0, salon); box(.5, .7, .5, mat(0x5d4037), 0, .35, 0, tv); box(.3, .7, 1.2, mat(0x222222), 0, 1.05, 0, tv);
+const tvE = new THREE.Mesh(new THREE.PlaneGeometry(1.05, .6), new THREE.MeshBasicMaterial({ map: tvTex })); tvE.rotation.y = Math.PI / 2; tvE.position.set(.16, 1.05, 0); tv.add(tvE);
+const tvLum = new THREE.PointLight(0xbfd8ff, 0, 3); tvLum.position.set(.6, 1.1, 0); tv.add(tvLum);
+const mouchoirs = G(.3, .62, .35, chaise); for (let i = 0; i < 5; i++) sph(.08, mat(0xffffff), (rnd() - .5) * .4, rnd() * .1, (rnd() - .5) * .3, mouchoirs, 0);
+// enceinte de l'oncle
+const enceinte = G(3.0, 0, 2.6); box(.8, 1.2, .6, mat(0x1a1a1a), 0, .6, 0, enceinte); const hp = [.35, .85].map((y, i) => { const r = new THREE.Mesh(new THREE.TorusGeometry(i ? .16 : .24, .04, 8, 24), glowMat(0x00e5ff, 1)); r.position.set(0, y, .31); enceinte.add(r); return r; });
+box(.5, .08, .08, mat(0x444444), 0, 1.25, 0, enceinte);
+// guirlande de la fête au-dessus de la place
+const banTex = texCanvas(512, 96, c => { c.fillStyle = '#ffd23f'; c.fillRect(0, 0, 512, 96); c.fillStyle = '#d63031'; c.font = '54px AB'; c.textAlign = 'center'; c.fillText(T('FÊTE DU QUARTIER', 'PARTY DAY'), 256, 68); }, false);
+const banniere = new THREE.Mesh(new THREE.PlaneGeometry(5, .95), new THREE.MeshStandardMaterial({ map: banTex, emissive: 0xffffff, emissiveMap: banTex, emissiveIntensity: .4, side: THREE.DoubleSide })); banniere.position.set(0, 5.2, -4); scene.add(banniere);
+const COUL = [0xff3b30, 0xffd23f, 0x4fc3f7, 0x7dff7a, 0xff7ad9];
+const ampoules = Array.from({ length: 30 }, (_, i) => { const f = i / 29, x = lerp(-8, 8, f); return sph(.09, glowMat(COUL[i % 5], 2.5), x, 5.9 - Math.sin(f * Math.PI) * 1.1, -4 + Math.sin(f * 12) * .2, null, 1); });
+const spots = COUL.slice(0, 4).map((c, i) => { const s = new THREE.PointLight(c, 0, 12); s.position.set(-4 + i * 2.6, 4, 2); scene.add(s); return s; });
+
+// ================= personnages =================
+const heros = styler(ali({ ronde: true, coiffure: 'frise', articule: true }), { tenue: 'gilet', veste: 0xd8d8d4, iris: '#5a3a1a' });
+const oncle = styler(perso({ shirt: 0x27ae60, pants: 0x222222, skin: '#5a3520', ronde: true, articule: true, carrure: 1.6 }), { tenue: 'gilet', veste: 0x27ae60, iris: '#5a3a1a' });
+const cousine = styler(perso({ shirt: 0xe84a8a, pants: 0x2a2a40, skin: '#6b4226', ronde: true, articule: true }), { cheveux: 'longs', couleur: 0x111111, tenue: 'gilet', veste: 0xe84a8a, iris: '#5a3a1a' });
+const tel = G(0, -.72, .22, cousine.ra.e); box(.2, .36, .04, mat(0x111111), 0, 0, 0, tel); box(.16, .3, .01, glowMat(0x8fd3ff, 1), 0, 0, .03, tel); tel.rotation.x = -1.2;
+const mamie = perso({ skin: '#5a3520', shirt: 0x16a085, pants: 0x16a085, hair: 0xdddddd, coiffure: 'foulard', ronde: true, articule: true, lunettes: 0x222222 });
+const boulanger = styler(perso({ shirt: 0xd9c7a8, pants: 0x2a2a40, skin: '#8d5a3b', ronde: true, articule: true, carrure: 1.2 }), { cheveux: 'carre', couleur: 0x111111, tenue: 'uniforme', veste: 0xd9c7a8, iris: '#5a3a1a' });
+box(.5, .4, .5, mat(0xffffff), 0, .55, 0, boulanger.head); box(.95, 1.0, .06, mat(0xffffff), 0, .45, .3, boulanger.bu);
+const PAIN = mat(0xd8a35a); const pains = Array.from({ length: 5 }, () => { const p = cyl(.07, 1.1, PAIN, 0, 0, 0, null, 10); return p; });
+const painsMain = [boulanger.la.e, boulanger.ra.e].map(e => { const p = cyl(.07, 1.1, mat(0xb98a48), 0, -.75, .3, e, 10); p.rotation.x = Math.PI / 2 - .3; return p; });
+const voisins = [['herisse', 0x1a1a1a, 0x1e6b3a, '#8d5a3b'], ['meches', 0xc0501a, 0x3d2a1a, '#f0c9a0'], ['carre', 0x111111, 0x1f3a6b, '#6b4226'], ['longs', 0x6b3a1a, 0x2e8b57, '#e0ac85']].map(([c, hc, v, sk]) =>
+  styler(perso({ shirt: v, pants: 0x2a2a40, hair: hc, skin: sk, ronde: true, articule: true }), { cheveux: c, couleur: hc, tenue: 'gilet', veste: v, iris: '#5a3a1a' }));
+const tous = [heros, oncle, cousine, mamie, boulanger, ...voisins];
+tous.forEach(p => p.g.rotation.order = 'YXZ');
+// pluie, larmes, notes de musique
+const pluie = particules(700, { couleur: 0x9fc6ff, taille: .07, opacite: .8, additif: false }, (i, t, v, s) => { v.set(cam.position.x + (s[0] - .5) * 14, 9 - ((t * (5 + s[1] * 2) + s[2] * 9) % 9), cam.position.z - 2.5 - s[3] * 11); });
+let PLEURE = null;
+const larmes = particules(40, { couleur: 0x7fc8ff, taille: .1, additif: false }, (i, t, v, s) => { if (!PLEURE) return false; const q = (t * 1.4 + s[0]) % 1, c = i % 2 ? 1 : -1;
+  PLEURE.head.localToWorld(v.set(c * (.2 + q * .25), .05 - q * q * 1.1, .47 + q * .2)); });
+const notes = particules(80, { couleur: 0xffe27a, taille: .2 }, (i, t, v, s) => { const q = (t * .5 + s[0]) % 1; enceinte.localToWorld(v.set((s[1] - .5) * 2 * q, 1.2 + q * 3.5, (s[2] - .5) * 2 * q + .3)); });
+const confettis = particules(300, { couleur: 0xffffff, taille: .12 }, (i, t, v, s) => { v.set((s[0] - .5) * 16, 7 - ((t * (.8 + s[1]) + s[2] * 7) % 7), (s[3] - .5) * 10); });
+confettis.obj.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(Array.from({ length: 900 }, (_, i) => [[1, .3, .3], [1, .85, .25], [.3, .8, 1], [.5, 1, .5], [1, .5, .9]][Math.floor(i / 3) % 5][i % 3])), 3)); confettis.mat.vertexColors = true; confettis.mat.needsUpdate = true;
+
+await cinema({ bloom: .7, seuil: .9, rayon: .5, flou: .008 });
+
+// ================= gestes =================
+const pl = (p, x, z, ry = 0, y = 0) => { p.g.visible = true; p.g.position.set(x, y, z); p.g.rotation.set(0, ry, 0); };
+const L_ = i => L[i] ?? END;
+const face = (p, x, z) => Math.atan2(x - p.g.position.x, z - p.g.position.z);
+const deprime = (p, t, i = 0) => { p.emo = 'triste'; p.bu.rotation.x = .3; p.head.rotation.x = .35; p.la.rotation.z = .1; p.ra.rotation.z = -.1; p.head.rotation.y = Math.sin(t * .6 + i) * .15; };
+const DANSES = ['azonto', 'griddy', 'hanches', 'floss', 'bras', 'coupe'];
+
+// ================= textes à l'écran =================
+const over = (t, g) => { const W = g.canvas.width, H = g.canvas.height, l = L.findLastIndex(a => a <= t);
+  const bulle = (txt, x, y, c, px = 110) => { g.save(); g.font = px + 'px AB'; g.textAlign = 'center'; g.lineWidth = 14; g.strokeStyle = '#111'; g.strokeText(txt, x, y); g.fillStyle = c; g.fillText(txt, x, y); g.restore(); };
+  if (l === 1) bulle(T('MORAL : 0 %', 'MOOD: 0%'), W * .5, H * .2, '#9fb6cc', 110);
+  if (l === 3 || l === 11) { const x = W * .5 - 150, y = H * .14; g.save(); g.lineWidth = 12; g.strokeStyle = '#fff'; g.strokeRect(x, y, 300, 130); g.fillStyle = '#fff'; g.fillRect(x + 300, y + 40, 22, 50);
+    g.fillStyle = '#ff3b30'; g.fillRect(x + 12, y + 12, 14, 106); g.restore(); bulle('1 %', W * .5, y + 240, '#ff3b30', 120); }
+  if (l === 7) { bulle('BLUE MONDAY', W * .5, H * .2, '#4fa3ff', 130); }
+  if (l === 8) bulle(T('… JUSTE LUNDI ?', '… JUST MONDAY?'), W * .5, H * .2, '#ffd36b', 100); };
+
+run({ mots, chunk: 1, over, fin: T(['ET TOI ?', 'TON LUNDI : TRISTE OU TU DANSES ?'], ['AND YOU?', 'YOUR MONDAY: SAD OR DANCING?']), shot: t => {
+  const l = L.findLastIndex(a => a <= t), k = clamp01((t - L[Math.max(l, 0)]) / (L_(l + 1) - L[Math.max(l, 0)]));
+  tous.forEach(p => { p.g.visible = false; p.g.rotation.set(0, 0, 0); p.g.position.y = 0; p.head.rotation.set(0, 0, 0); [p.la, p.ra, p.ll, p.rl].forEach(m => { m.rotation.set(0, 0, 0); m.e.rotation.set(0, 0, 0); }); p.bu.rotation.set(0, 0, 0); p.emo = 'neutre'; });
+  const fete = l >= 9 && !(l === 9 && k < .45), gris = !fete;
+  sky(gris ? .35 : .55); cloudsAt(t, 1); amb.intensity = gris ? .42 : .35; camLight.intensity = gris ? .7 : .9;
+  pluie.obj.visible = true; pluie.at(t); PLEURE = null; larmes.obj.visible = false;
+  const bat = (Math.floor(t * 112 / 60) % 2) === 0;
+  spots.forEach((s, i) => s.intensity = fete ? (((Math.floor(t * 112 / 60) + i) % 4) === 0 ? 14 : 4) : 0);
+  ampoules.forEach((a, i) => { a.visible = fete; a.material.emissiveIntensity = 2 + Math.sin(t * 7 + i) * 1.2; });
+  banniere.visible = l >= 13; confettis.obj.visible = l >= 13; confettis.at(t);
+  hp.forEach((r, i) => { const s = fete ? 1 + (bat ? .18 : 0) : 1; r.scale.setScalar(s); r.material.emissiveIntensity = fete ? 1.2 : .1; });
+  notes.obj.visible = fete; notes.at(t); enceinte.visible = l >= 9;
+  pains.forEach(p => p.visible = false); painsMain.forEach(p => p.visible = l >= 10); tvLum.intensity = l === 5 ? 3 : .8; tel.visible = l === 3 || l === 11 || l >= 13;
+  pigeons.forEach((p, i) => { p.t.rotation.x = .6; p.g.rotation.z = 0; });
+
+  if (l <= 0) { [[oncle, -2.4, -1.2], [cousine, 2.2, -1.0], [mamie, 3.2, 1.6], [boulanger, -3.2, 1.6], [voisins[0], -.9, -2.6], [voisins[1], 1.1, -2.8]].forEach(([p, x, z], i) => { pl(p, x, z, face({ g: { position: V(x, 0, z) } }, 0, 8)); deprime(p, t, i); });
+    pl(heros, 0, 2.4, 0); heros.emo = 'joie'; heros.head.rotation.y = Math.sin(t * 1.2) * .3;
+    look(V(lerp(.6, .2, k), 3.8, lerp(14.5, 13.2, k)), V(0, 1.7, -.2)); focus(12); }
+  if (l === 1) { pigeons.forEach((p, i) => { p.t.rotation.x = .9 + Math.sin(t * 1.5 + i) * .1; p.g.rotation.z = Math.sin(t * .8 + i) * .05; });
+    look(V(lerp(-1.6, -1.2, k), 1.6, lerp(6.4, 5.8, k)), V(-1.2, 1.0, 3.6)); focus(2.6); }
+  if (l === 2) { pl(oncle, 2.5, -6.1, .35); oncle.emo = 'triste'; oncle.bu.rotation.x = .2; oncle.head.rotation.x = -.15; oncle.ra.rotation.x = -1.5; oncle.ra.e.rotation.x = -.4; oncle.la.rotation.x = -1.9; oncle.la.e.rotation.x = -1.6;
+    oncle.g.position.y = Math.abs(Math.sin(t * 6)) * .03; PLEURE = oncle; larmes.obj.visible = true; larmes.at(t);
+    if (k < .5) { look(V(5.0, 2.8, -.6), V(2.7, 2.0, -6.6)); focus(5.8); } else { look(V(3.7, 3.0, -2.5), V(2.5, 2.8, -6.1)); focus(3.8); } }
+  if (l === 3) { pl(cousine, 2.0, -.6, -.3); cousine.emo = 'triste'; cousine.ra.rotation.x = -1.4; cousine.ra.e.rotation.x = -.5; cousine.head.rotation.x = .25;
+    look(V(lerp(1.2, 1.0, k), 2.4, lerp(3.2, 2.8, k)), V(2.1, 2.2, -.6)); focus(3.0); }
+  if (l === 4) { pl(boulanger, -4.6, 3.2, .3); const lache = ss(clamp01((k - .2) / .3)); boulanger.emo = lache > .5 ? 'surpris' : 'neutre';
+    boulanger.la.rotation.x = boulanger.ra.rotation.x = lerp(-1.3, -.5, lache); boulanger.la.rotation.z = boulanger.ra.rotation.z = 0; boulanger.la.e.rotation.x = boulanger.ra.e.rotation.x = lerp(-1.2, -.2, lache);
+    pains.forEach((p, i) => { p.visible = true; const a = V(0, 0, 0); boulanger.bu.localToWorld(a.set(-.3 + i * .15, .35, .6)); const b = V(-5.6 + (i - 2) * .3, .12, 4.0 + (i % 2) * .3);
+      const q = clamp01((k - .2 - i * .04) / .3), fall = q * q; p.position.set(lerp(a.x, b.x, q), lerp(a.y, b.y, fall), lerp(a.z, b.z, q)); p.rotation.set(Math.PI / 2 * (1 - q) + q * 1.5, i, q * (i - 2) * .6); });
+    look(V(lerp(-2.8, -2.4, k), 2.6, lerp(8.6, 8.0, k)), V(-5.0, 1.4, 3.6)); focus(5.2); }
+  if (l === 5) { pl(mamie, 7.2, 6.2, -Math.PI / 2); mamie.emo = 'triste'; mamie.ll.rotation.x = mamie.rl.rotation.x = -1.5; mamie.ll.e.rotation.x = mamie.rl.e.rotation.x = 1.5; mamie.g.position.y = -.55;
+    mamie.ra.rotation.x = -1.9; mamie.ra.e.rotation.x = -1.3; mamie.head.rotation.x = .2; mamie.bu.rotation.x = .15;
+    look(V(lerp(3.4, 3.8, k), 2.4, lerp(9.6, 9.0, k)), V(6.9, 1.5, 6.2)); focus(4.6); }
+  if (l === 6) { const z = lerp(-2, 2.4, k); pl(heros, 0, z, 0); walk(heros, t * 1.4, .45); heros.emo = 'joie'; heros.head.rotation.x = -.15;
+    [[oncle, -2.6, -.4], [cousine, 2.6, .2], [voisins[0], -2.2, 2.2], [voisins[1], 2.4, 2.6]].forEach(([p, x, z2], i) => { pl(p, x, z2, x < 0 ? 1.2 : -1.2); deprime(p, t, i); });
+    look(V(.3, 2.6, z + 6.5), V(0, 2.0, z - .5)); focus(6.4); }
+  if (l === 7) { pl(oncle, -1.6, .8, .5); oncle.emo = 'colere'; const c = (t * 1.1) % 1, e = c < .25 ? ss(c / .25) : c < .6 ? 1 : 1 - ss((c - .6) / .4);
+    oncle.ra.rotation.x = -2.2 * e - .4; oncle.la.rotation.x = -1.2; oncle.la.e.rotation.x = -1.0; oncle.bu.rotation.x = -.12;
+    look(V(lerp(-.4, -.7, k), 2.9, lerp(5.6, 5.0, k)), V(-1.6, 2.6, .8)); focus(4.4); }
+  if (l === 8) { pl(heros, .6, 2.6, -.2); heros.emo = 'surpris'; const e = ss(clamp01(k * 3)); heros.la.rotation.x = heros.ra.rotation.x = -.35 * e; heros.la.rotation.z = -.7 * e; heros.ra.rotation.z = .7 * e;
+    heros.la.e.rotation.x = heros.ra.e.rotation.x = -1.2 * e; heros.head.rotation.z = .15 * e; if (k > .6) heros.emo = 'joie';
+    look(V(lerp(.9, .8, k), 2.5, lerp(6.2, 5.6, k)), V(.6, 2.3, 2.6)); focus(3.2); }
+  if (l === 9) { pl(heros, 1.9, 2.9, .45); heros.emo = 'joie'; const pose = ss(clamp01(k * 2.2)); heros.bu.rotation.x = .3 * (1 - pose); heros.ra.rotation.x = -.8 - pose * .6; heros.la.rotation.x = -.8;
+    if (k > .45) { danse(heros, 'bras', t, { amp: .6 }); }
+    look(V(lerp(3.6, 3.0, k), lerp(2.3, 2.8, k), lerp(8.6, 9.4, k)), V(2.4, 1.7, 2.7)); focus(6.2); }
+  if (l === 10) { pl(mamie, -1.2, -.4, .3); danse(mamie, 'pied', t); mamie.emo = 'joie'; mamie.la.rotation.x = -.5 + Math.sin(t * 5.9) * .2;
+    pl(boulanger, 1.4, -.2, -.3); danse(boulanger, 'coupe', t); boulanger.emo = 'joie';
+    look(V(lerp(-.4, .4, k), 2.7, lerp(7.6, 7.0, k)), V(0, 1.9, -.3)); focus(7.0); }
+  if (l === 11) { pl(cousine, .4, .6, .2); danse(cousine, 'hanches', t, { amp: .5 }); cousine.emo = 'joie'; cousine.ra.rotation.x = -2.5; cousine.ra.rotation.z = .2; cousine.ra.e.rotation.x = -.4; tel.rotation.x = -.2;
+    pl(voisins[2], -1.8, -1.4, .5); danse(voisins[2], 'floss', t); voisins[2].emo = 'joie'; pl(voisins[3], 2.4, -1.6, -.5); danse(voisins[3], 'griddy', t, { phase: .5 }); voisins[3].emo = 'joie';
+    look(V(lerp(1.4, 1.0, k), 2.6, lerp(4.8, 4.2, k)), V(.3, 2.3, .4)); focus(4.0); }
+  if (l === 12) { pl(oncle, 3, -5.9, 0); danse(oncle, 'azonto', t); oncle.emo = 'joie';
+    look(V(lerp(4.6, 3.8, k), 2.8, lerp(-1.4, -1.8, k)), V(3.0, 2.0, -6.4)); focus(4.8); }
+  if (l >= 13) { const gens = [heros, oncle, cousine, mamie, boulanger, ...voisins]; gens.forEach((p, i) => { const col = i % 5, row = Math.floor(i / 5);
+      pl(p, (col - 2) * 1.6 + (row ? .8 : 0), (l >= 14 ? -2.2 : 0) + -row * 2 + 1, 0); danse(p, DANSES[i % 6], t, { phase: i * .25 }); p.emo = 'joie'; });
+    if (l >= 14) { pl(heros, .2, 3.0, 0); danse(heros, 'bras', t, { amp: .45 }); heros.emo = 'joie'; look(V(lerp(.5, .3, k), 2.6, lerp(7.4, 6.6, k)), V(.2, 2.4, 2.0)); focus(4.2); }
+    else { look(V(lerp(-2.4, 2.4, k), 3.6, 11), V(0, 2.2, -1)); focus(10.5); } }
+  alive(oncle, t, mots, 'oncle'); [heros, cousine, mamie, boulanger, ...voisins].forEach(p => { if (p.g.visible) alive(p, t, mots, 'x'); });
+} });
+</script></body></html>

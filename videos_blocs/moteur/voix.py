@@ -51,12 +51,14 @@ VOIX_EN = {
     'nouveau': ('en-US-GuyNeural', '+10%', '-10Hz'), 'policier': ('en-US-ChristopherNeural', '+0%', '-6Hz'),
     'rappeur': ('en-US-GuyNeural', '-5%', '-18Hz'), 'voleur': ('en-US-GuyNeural', '+5%', '-20Hz'),
 }
-if os.environ.get('VOIX_LANG') == 'en': VOIX.update(VOIX_EN)
+EN = os.environ.get('VOIX_LANG') == 'en'
+if EN: VOIX.update(VOIX_EN)
 FF = imageio_ffmpeg.get_ffmpeg_exe()
 ALI = '--ali' in sys.argv
+POCKET = '--pocket' in sys.argv  # Ali 30/12 : Pocket TTS (Kyutai, local, gratuit) = voix par défaut des vidéos
 # VOIX_HEROS="fr-FR-HenriNeural,+0%,-4Hz" : autre voix pour [heros] (épisodes longs, Ali 10/12 « utilise autre voix »)
 if os.environ.get('VOIX_HEROS'): VOIX['heros'] = tuple(os.environ['VOIX_HEROS'].split(','))
-d = [a for a in sys.argv[1:] if a != '--ali'][0]
+d = [a for a in sys.argv[1:] if not a.startswith('--')][0]
 REF_ALI = os.path.expanduser('~/Desktop/soul-campaign/renders/voix_essai/chatterbox/ref_ali.wav')
 lignes = [l.strip() for l in open(f"{d}/histoire.txt", encoding="utf-8") if l.strip()]
 GAP = float(os.environ.get('GAP', .12))  # Ali 09/12 : rythme TikTok (~4 mots/s), chaque phrase coupée net  # silence entre deux répliques (GAP=.2 pour le style « parlé » rapide)
@@ -67,7 +69,8 @@ def duree(f):
 
 # Ce qu'on fait DIRE à la voix (l'écran garde le texte en MAJUSCULES) : la voix épelait les mots en capitales
 # (Ali 10/12 : « ABONNE-TOI » dit bizarrement, « COT » épelé). Mots en capitales -> minuscules, + orthographe phonétique.
-PHON = {'codet': 'codette', 'hein': 'hein', 'allô': 'allo'}
+PHON = {'codet': 'codette', 'hein': 'hein', 'allô': 'allo', 'cousine': 'couzine', 'sept': 'sète'}  # 31/12 Pocket : « cuisine », « cette »
+if not EN: PHON.update({'blue': 'blou', 'monday': 'mondé', 'Blue': 'Blou', 'Monday': 'Mondé'})  # 01/01 (n°53) : « Blue Monday » dit à l'anglaise dans une phrase française
 def parle(txt):
     def m(w):
         w = w.group(0); l = w.lower() if len(w) > 1 and w.isupper() else w
@@ -92,11 +95,36 @@ async def humain(who, txt, f):
     w = _m['tts'].generate(parle(txt), language_id="fr", audio_prompt_path=ref, exaggeration=emo, cfg_weight=.4)
     torchaudio.save(f, w, _m['tts'].sr)
 
+# Catalogue Pocket (31/12, comparées au Whisper) : paul = homme ~110 Hz net ; charles = grave ; estelle = femme (validée par Ali 30/12)
+POCKET_VOIX = {'heros': 'paul', 'narrateur': 'charles', 'oncle': 'charles', 'pere': 'charles', 'policier': 'charles',
+               'narratrice': 'estelle', 'awa': 'estelle', 'mere': 'estelle', 'femme': 'estelle', 'grandmere': 'estelle', 'meteo': 'estelle'}
+if os.environ.get('VOIX_LANG') == 'en': POCKET_VOIX.update({'heros': 'michael', 'narrateur': 'george', 'narratrice': 'jane', 'awa': 'jane', 'oncle': 'george'})
+async def pocket(who, txt, f):
+    """Pocket TTS : timbre du perso = sa voix edge-tts clonée (même perso reconnaissable d'une vidéo à l'autre)."""
+    import scipy.io.wavfile as wf
+    if 'pk' not in _m:
+        from pocket_tts import TTSModel
+        from faster_whisper import WhisperModel
+        _m['pk'] = TTSModel.load_model(language='english' if EN else 'french'); _m['st'] = {}
+        _m['asr'] = WhisperModel('small', device='cpu', compute_type='int8')
+    if who not in _m['st'] and who in POCKET_VOIX:  # le clonage demande la connexion Hugging Face d'Ali : voix du catalogue
+        _m['st'][who] = _m['pk'].get_state_for_audio_prompt(POCKET_VOIX[who])
+    if who not in _m['st']:
+        ref = f"{d}/_voix/ref_{who}.wav"
+        if not os.path.exists(ref):
+            v, rate, pitch = VOIX[who]
+            phr = "I'm going to tell you a story nobody knows. Listen closely, because what you are about to hear is true." if EN else "Je vais te raconter une histoire que personne ne connaît. Écoute bien, parce que ce que tu vas entendre est vrai."
+            await edge_tts.Communicate(phr, v, rate=rate, pitch=pitch).save(ref + ".mp3")
+            subprocess.run([FF, '-y', '-loglevel', 'error', '-i', ref + ".mp3", '-ac', '1', '-ar', '24000', ref], check=True)
+        _m['st'][who] = _m['pk'].get_state_for_audio_prompt(ref)
+    a = _m['pk'].generate_audio(_m['st'][who], parle(txt))
+    wf.write(f, _m['pk'].sample_rate, a.squeeze().numpy())
+
 def minutage(f, txt, who, t0):
     """Temps des mots du TEXTE (pas ceux entendus par Whisper, qui peut mal écrire un nom)."""
     import numpy as np
     raw = subprocess.run([FF, '-v', 'error', '-i', f, '-ac', '1', '-ar', '16000', '-f', 'f32le', '-'], capture_output=True).stdout
-    seg, _ = _m['asr'].transcribe(np.frombuffer(raw, np.float32), language='fr', word_timestamps=True)
+    seg, _ = _m['asr'].transcribe(np.frombuffer(raw, np.float32), language='en' if EN else 'fr', word_timestamps=True)
     ws = [w for s in seg for w in s.words]
     mots = re.findall(r"[\w'’-]+", txt)  # sans la ponctuation, comme edge-tts
     if len(ws) == len(mots):
@@ -114,10 +142,12 @@ async def main():
     os.makedirs(f"{d}/_voix", exist_ok=True)
     for i, l in enumerate(lignes):
         m = re.match(r'\[(\w+)\]\s*(.*)', l); who, txt = (m.group(1), m.group(2)) if m else ('narrateur', l)
-        if ALI:
+        if ALI or POCKET:
             f = f"{d}/_voix/{i:02d}.wav"
-            await humain(who, txt, f)
-            mots += minutage(f, txt, who, t0)
+            await (pocket if POCKET else humain)(who, txt, f)
+            mm = [dict(m, l=i) for m in minutage(f, txt, who, t0)]; mots += mm
+            if POCKET:  # coupe le blanc de fin, la réplique suivante arrive juste après le dernier mot
+                fin = mm[-1]['b'] - t0 + .1; parts.append((f, t0, 0, min(fin, duree(f)))); t0 += fin + GAP; continue
             parts.append((f, t0)); t0 += duree(f) + GAP; continue
         v, rate, pitch = VOIX[who]
         # une phrase = un morceau, recollé juste après le dernier mot du précédent (pas de blanc de fin edge-tts)
