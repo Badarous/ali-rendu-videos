@@ -401,6 +401,7 @@ function signe() { ctx.save(); ctx.globalAlpha = .75; ctx.font = '44px AB'; ctx.
 // ETALONNAGE.f = filtre canvas appliqué à chaque image ; une scène peut le changer (ETALONNAGE.f = 'none').
 export const ETALONNAGE = { f: 'saturate(1.35) contrast(1.08) brightness(.92)' };
 let composer = null, bokeh = null, look_aura = null;
+export const _dbg = () => composer;
 export const LOOK = { vignette: .42, grain: .035 };
 export async function cinema({ bloom = 1.1, seuil = .82, rayon = .5, flou = .006 } = {}) {
   const J = '/moteur/node_modules/three/examples/jsm/postprocessing/';
@@ -408,6 +409,12 @@ export async function cinema({ bloom = 1.1, seuil = .82, rayon = .5, flou = .006
     ['EffectComposer', 'RenderPass', 'UnrealBloomPass', 'BokehPass', 'OutputPass'].map(f => import(J + f + '.js')));
   composer = new EffectComposer(gl); composer.setSize(W, H);
   composer.addPass(new RenderPass(scene, cam));
+  // VRAIE CAUSE DU RECTANGLE NOIR (01/01, reproduit avec SWIFT=1) : un pixel NaN/infini sorti du rendu logiciel (SwiftShader) est étalé par le halo
+  // (UnrealBloom, images réduites) en un grand bloc noir aligné sur la grille. On nettoie chaque pixel AVANT le halo et le flou.
+  const { ShaderPass: SP0 } = await import(J + 'ShaderPass.js');
+  composer.addPass(new SP0({ uniforms: { tDiffuse: { value: null } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv);
+      if (any(notEqual(c, c)) || any(isinf(c))) c = vec4(0.0, 0.0, 0.0, 1.0); gl_FragColor = clamp(c, 0.0, 64.0); }` }));
   // Ali 01/01 : « moins brillant, des parties trop brillantes pour rien » -> halo divisé par ~2,5, seuil haut : seules les vraies lumières brillent
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), Math.min(bloom * .4, .35), Math.min(rayon, .5), Math.max(seuil, .92)));
   if (flou) { _ouv = flou; bokeh = new BokehPass(scene, cam, { focus: 8, aperture: flou, maxblur: .016 }); composer.addPass(bokeh); }
@@ -445,8 +452,9 @@ export async function run({ mots, shot, fin = ['PARTIE 2', 'DEMAIN'], tail = 1.6
   await document.fonts.load('86px AB'); await document.fonts.load('44px PS');
   if (before) await before();
   window.END = END;
-  window.frame = t => { shot(t); ANIMS.forEach(f => f(t)); masquerFill(); if (look_aura) { look_aura.uniforms.uT.value = t; look_aura.uniforms.uV.value = LOOK.vignette; look_aura.uniforms.uG.value = LOOK.grain; } dessine(); for (let k = 0; k < 4 && trouNoir(); k++) { window.NOIRS = (window.NOIRS || 0) + 1; dessine(); } if (window.PROPRE) return out.toDataURL('image/jpeg', .92);   // --propre : image sans texte (couvertures)
+  window.frame = t => { shot(t); ANIMS.forEach(f => f(t)); masquerFill(); if (look_aura) { look_aura.uniforms.uT.value = t; look_aura.uniforms.uV.value = LOOK.vignette; look_aura.uniforms.uG.value = LOOK.grain; } dessine(); for (let k = 0; k < 1 && trouNoir(); k++) { window.NOIRS = (window.NOIRS || 0) + 1; dessine(); } if (window.PROPRE) return out.toDataURL('image/jpeg', .92);   // --propre : image sans texte (couvertures)
     subs(t); signe(); if (fin) endCard(t, END, ...fin); if (over) over(t, ctx); return out.toDataURL('image/jpeg', .92); };
+  window.COMPOSER = composer;
   window.READY = true;
 }
 

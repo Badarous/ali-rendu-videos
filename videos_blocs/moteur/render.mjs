@@ -24,13 +24,14 @@ const srv = http.createServer((q, r) => {
   r.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r);
 }).listen(0, '127.0.0.1');
 await new Promise(r => srv.once('listening', r));
-const page = await openChrome(CHROME, `http://127.0.0.1:${srv.address().port}/ep/scene.html`, { width: 1080, height: 1920 });
+const page = await openChrome(CHROME, `http://127.0.0.1:${srv.address().port}/ep/scene.html`, { width: 1080, height: 1920, args: process.env.SWIFT ? ['--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] : [] });   // SWIFT=1 : même rendu logiciel que GitHub
 const jpg = async t => Buffer.from((await page.evaluate(t => window.frame(t), t)).split(',')[1], 'base64');
 
 try {
   if (stills) {
     const dir = path.join(EP, 'frames'); fs.mkdirSync(dir, { recursive: true });
     if (args.includes('--propre')) await page.evaluate(() => { window.PROPRE = true; });
+    if (opt('--js')) console.log('js:', await page.evaluate(c => String(eval(c)), opt('--js')));   // débogage : code exécuté dans la page avant les images
     for (const t of stills.split(',').map(Number)) { fs.writeFileSync(path.join(dir, `t${t}.jpg`), await jpg(t)); if (args.includes('--dbg')) console.log(t, await page.evaluate(() => JSON.stringify([window.DBG ?? null, window.NOIRS ?? 0]))); }
     console.log('images dans', dir);
   } else {
