@@ -101,5 +101,6 @@ try {
       if (i % 300 === 0) console.log(`${i}/${n} images, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
     }
     ff.stdin.end(); await new Promise(r => ff.on('close', r)); console.log('ok', outF, `${W}x${H}`, hasMusic ? '(avec musique)' : '(sans musique)');
+    console.log('images refaites (rectangle noir détecté) :', await page.evaluate(() => window.NOIRS || 0));
   }
 } finally { await page.close(); srv.close(); }

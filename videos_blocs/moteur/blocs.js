@@ -31,7 +31,7 @@ export const scene = new THREE.Scene();
 export const gl = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 gl.setSize(W, H); gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = .9;
 const out = document.createElement('canvas'); out.width = W; out.height = H; document.body.appendChild(out);
-export const ctx = out.getContext('2d');
+export const ctx = out.getContext('2d', { willReadFrequently: true });   // 01/01 : canvas 2D en mémoire (le canvas « accéléré » du Chrome logiciel de GitHub perdait des quarts d'image)
 export const cam = new THREE.PerspectiveCamera(45, W / H, .1, 400);
 // lumière portée par la caméra : sans elle, les visages sont noirs la nuit
 export const camLight = new THREE.PointLight(0xffe2c4, 0, 14); camLight.position.set(.5, .6, 0); cam.add(camLight); scene.add(cam);
@@ -428,13 +428,24 @@ export async function cinema({ bloom = 1.1, seuil = .82, rayon = .5, flou = .006
 let _ouv = .006;
 export const focus = d => { if (bokeh) { bokeh.uniforms.focus.value = d * OBJECTIF.k; bokeh.uniforms.aperture.value = _ouv * OBJECTIF.k * OBJECTIF.k; } };
 
+// RECTANGLE NOIR (vraie cause, 01/01) : sur GitHub (Chrome + SwiftShader), une image sur ~100 sort avec un grand bloc noir pur
+// (environ un quart de l'écran, n'importe où), même sans particules ni étalonnage (déjà dans la 50). On attend la fin du GPU (finish),
+// puis on cherche un bloc de 6x6 points d'une grille 24x24 tous à (0,0,0) exact (impossible dans une vraie image : grain + étalonnage)
+// et on redessine l'image (jusqu'à 4 fois). window.NOIRS compte les images refaites.
+function dessine() { composer ? composer.render() : gl.render(scene, cam); gl.getContext().finish(); ctx.filter = ETALONNAGE.f; ctx.drawImage(gl.domElement, 0, 0); ctx.filter = 'none'; }
+function trouNoir() {
+  const N = 24, B = 6, d = ctx.getImageData(0, 0, W, H).data, z = [];
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = Math.floor((i + .5) * W / N), y = Math.floor((j + .5) * H / N), o = (y * W + x) * 4; z.push(d[o] + d[o + 1] + d[o + 2] === 0 ? 1 : 0); }
+  for (let j = 0; j + B <= N; j++) for (let i = 0; i + B <= N; i++) { let ok = true; for (let b = 0; b < B && ok; b++) for (let a = 0; a < B; a++) if (!z[(j + b) * N + i + a]) { ok = false; break; } if (ok) return true; }
+  return false;
+}
 export async function run({ mots, shot, fin = ['PARTIE 2', 'DEMAIN'], tail = 1.6, before, over, chunk = 3 }) {
   makeChunks(mots, chunk);
   const END = mots.at(-1).b + tail;
   await document.fonts.load('86px AB'); await document.fonts.load('44px PS');
   if (before) await before();
   window.END = END;
-  window.frame = t => { shot(t); ANIMS.forEach(f => f(t)); masquerFill(); if (look_aura) { look_aura.uniforms.uT.value = t; look_aura.uniforms.uV.value = LOOK.vignette; look_aura.uniforms.uG.value = LOOK.grain; } composer ? composer.render() : gl.render(scene, cam); ctx.filter = ETALONNAGE.f; ctx.drawImage(gl.domElement, 0, 0); ctx.filter = 'none'; if (window.PROPRE) return out.toDataURL('image/jpeg', .92);   // --propre : image sans texte (couvertures)
+  window.frame = t => { shot(t); ANIMS.forEach(f => f(t)); masquerFill(); if (look_aura) { look_aura.uniforms.uT.value = t; look_aura.uniforms.uV.value = LOOK.vignette; look_aura.uniforms.uG.value = LOOK.grain; } dessine(); for (let k = 0; k < 4 && trouNoir(); k++) { window.NOIRS = (window.NOIRS || 0) + 1; dessine(); } if (window.PROPRE) return out.toDataURL('image/jpeg', .92);   // --propre : image sans texte (couvertures)
     subs(t); signe(); if (fin) endCard(t, END, ...fin); if (over) over(t, ctx); return out.toDataURL('image/jpeg', .92); };
   window.READY = true;
 }

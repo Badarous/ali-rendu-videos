@@ -31,7 +31,7 @@ try {
   if (stills) {
     const dir = path.join(EP, 'frames'); fs.mkdirSync(dir, { recursive: true });
     if (args.includes('--propre')) await page.evaluate(() => { window.PROPRE = true; });
-    for (const t of stills.split(',').map(Number)) { fs.writeFileSync(path.join(dir, `t${t}.jpg`), await jpg(t)); if (args.includes('--dbg')) console.log(t, await page.evaluate(() => JSON.stringify(window.DBG ?? null))); }
+    for (const t of stills.split(',').map(Number)) { fs.writeFileSync(path.join(dir, `t${t}.jpg`), await jpg(t)); if (args.includes('--dbg')) console.log(t, await page.evaluate(() => JSON.stringify([window.DBG ?? null, window.NOIRS ?? 0]))); }
     console.log('images dans', dir);
   } else {
     const end = await page.evaluate(() => window.END), n = Math.ceil(end * fps), outF = path.join(EP, 'video.mp4');
