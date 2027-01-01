@@ -6,7 +6,7 @@
 // « Quand il neige, tout le monde fait un bonhomme de neige… sauf moi » (n°52). Même fichier pour FR et EN (langue lue dans mots.json).
 // Décor : la place sous la neige (bonshommes de chacun), le dégel, puis le mois d'août et le stand « neige de janvier ».
 import { THREE, scene, cam, camLight, look, box, cyl, sph, mat, sky, perso, ali, alive, run, cinema, focus, ss, clamp01, lerp, V, setSeed, rnd,
-  ground, house, ville, sky_clouds, cloudsAt, noiseTex, texCanvas, walk, barre, ENSEIGNES } from '/moteur/blocs.js';
+  ground, house, ville, remplir, IMPORTANTS, dalles, sky_clouds, cloudsAt, noiseTex, texCanvas, walk, barre, ENSEIGNES } from '/moteur/blocs.js';
 import { styler } from '/moteur/style.js';
 import { glowMat, particules } from '/moteur/vfx.js';
 setSeed(5252);
@@ -22,12 +22,13 @@ const G = (x = 0, y = 0, z = 0, p) => { const g = new THREE.Group(); g.position.
 // ================= décor =================
 const sol = ground([], 0xffffff); const TX = { neige: noiseTex(0xd3d9df, 8), boue: noiseTex(0x9aa3a8, 12), ete: noiseTex(0x86b84e, 14) };
 const setSol = k => { if (sol.material.map !== TX[k]) { sol.material.map = TX[k]; sol.material.needsUpdate = true; } }; setSol('neige');
-const place = cyl(3.2, .06, mat(0xb9b2a6), 0, .03, 0, null, 32); const placeNeige = cyl(3.22, .07, mat(0xdde2e7), 0, .035, 0, null, 32);
+const place = cyl(3.2, .06, mat(0xb9b2a6), 0, .03, 0, null, 32); place.material.color.set(0xffffff); place.material.map = dalles(0xb9b2a6, 10, 3); place.material.needsUpdate = true; const placeNeige = cyl(3.22, .07, mat(0xdde2e7), 0, .035, 0, null, 32);
 house(-6, -9, -6, 0, { sign: T('CHEZ TONTON', 'UNCLE HOUSE'), color: 0x7fb3d5, w: 5, h: 4.6 });
 house(3, -9, 3, 0, { sign: T('BOULANGERIE', 'BAKERY'), color: 0xe0b26a, w: 5 });
 house(9, 6, 0, 6, { sign: T('CHEZ MAMIE AWA', 'GRANDMA AWA'), color: 0xe84a8a, w: 4.5 });
 house(-9.5, 3, 0, 3, { sign: T('CHEZ ALI', 'ALI HOUSE'), color: 0xf0e6d2, w: 4.5 });
-ville({ zones: [{ x: 0, z: 0, r: 14 }], R: 38, voitures: 0 }); sky_clouds(8);
+ville({ zones: [{ x: 0, z: 0, r: 14 }], R: 38, voitures: 0 });
+remplir({ r0: 4.2, r1: 13.6, n: 75, passants: 10, saison: 'neutre', libres: [{ x: -4.2, z: -3.6, r: 1.6 }, { x: 4, z: -2.6, r: 1.4 }, { x: 4.8, z: 2.6, r: 1.4 }, { x: -3.8, z: 2.6, r: 1.4 }, { x: -6.6, z: 5.4, r: 1.6 }, { x: -5.2, z: 1.6, r: 2 }, { x: 3.2, z: -4.3, r: 1 }, { x: .8, z: 1.4, r: 1 }, { x: -1.2, z: .6, r: 1.5 }] });   // Ali 01/01 : plus jamais de vide sur la map sky_clouds(8);
 // tas de neige sur les toits et au sol (hiver seulement)
 const tasNeige = G(); for (let i = 0; i < 40; i++) { const a = rnd() * 6.28, r = 4 + rnd() * 9; const s = sph(.3 + rnd() * .4, mat(0xdfe4e9), Math.cos(a) * r, 0, Math.sin(a) * r, tasNeige, 1); s.scale.y = .45; }
 const fleurs = G(); for (let i = 0; i < 90; i++) { const a = rnd() * 6.28, r = 3.6 + rnd() * 9; const f = sph(.09, mat([0xff6b9a, 0xffd23f, 0xffffff, 0xb28dff][i % 4]), Math.cos(a) * r, .12, Math.sin(a) * r, fleurs, 0); cyl(.015, .12, mat(0x2f6b2a), f.position.x, .05, f.position.z, fleurs, 4); }
@@ -106,6 +107,7 @@ const sueur = particules(90, { couleur: 0x7fc8ff, taille: .09, additif: false },
 const brume = particules(70, { couleur: 0xd8f0ff, taille: .14, opacite: .35, additif: false }, (i, t, v, s) => { const q = (t * .6 + s[0]) % 1; frigo.localToWorld(v.set((s[1] - .5) * 1, .4 + s[2] * 1.6 - q * .5, .5 + q * 1.8)); });
 const vapeur = particules(120, { couleur: 0xfff3d0, taille: .12, opacite: .35, additif: false }, (i, t, v, s) => { v.set((s[0] - .5) * 14, ((t * .5 + s[1]) % 1) * 3, (s[2] - .5) * 10); });
 
+IMPORTANTS.push(...bonshommes.map(b => b.g), frigo, stand, ventilo, restes);
 await cinema({ bloom: .6, seuil: .92, rayon: .5, flou: .008 });
 
 // ================= gestes =================

@@ -14,6 +14,7 @@ export const LARGE = W > H;  // vrai en 16:9
 // ---------- outils ----------
 let seed = 7;
 export const setSeed = s => { seed = s; };
+export const seed_get = () => seed;
 export const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 export const ss = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
 export const clamp01 = x => Math.max(0, Math.min(1, x));
@@ -34,7 +35,22 @@ export const ctx = out.getContext('2d');
 export const cam = new THREE.PerspectiveCamera(45, W / H, .1, 400);
 // lumière portée par la caméra : sans elle, les visages sont noirs la nuit
 export const camLight = new THREE.PointLight(0xffe2c4, 0, 14); camLight.position.set(.5, .6, 0); cam.add(camLight); scene.add(cam);
-export function look(p, t) { cam.position.copy(p); cam.lookAt(t); }
+// OBJECTIF (Ali 01/01, moteur aura-reel : « faces 28-35° avec fond très flou ») : plus le plan est serré, plus la focale est longue.
+// La caméra recule d'autant sur la même ligne : le cadrage du sujet ne change pas, le fond est comprimé et flou. OBJECTIF.auto = false pour couper.
+export const OBJECTIF = { auto: true, court: 33, d0: 4.5, d1: 11, k: 1 };
+export const PERSOS = [], HOUSES = [], ANIMS = [], FILL = [], IMPORTANTS = [];   // IMPORTANTS : objets d'une scène (sapin, frigo…) que le remplissage ne doit jamais cacher
+const _visee = new THREE.Vector3(), _ray = new THREE.Raycaster();
+export function look(p, t) {
+  _visee.copy(t); let pos = p;
+  if (OBJECTIF.auto) { const d = p.distanceTo(t), fov = lerp(OBJECTIF.court, 45, clamp01((d - OBJECTIF.d0) / (OBJECTIF.d1 - OBJECTIF.d0)));
+    let k = Math.tan(22.5 * Math.PI / 180) / Math.tan(fov / 2 * Math.PI / 180);
+    // jamais reculer dans un mur ou un toit : on s'arrête 0,6 avant le premier bâtiment touché (et la focale suit)
+    if (k > 1.001 && HOUSES.length) { const dir = p.clone().sub(t).normalize(); _ray.set(t, dir); _ray.far = d * k + .8;   // rayon lancé depuis la cible (les faces se voient de l'extérieur)
+      const hit = _ray.intersectObjects(HOUSES.map(h => h.g).filter(Boolean), true).find(h => h.distance > d * .5); if (hit) k = Math.max(1, (hit.distance - .8) / d); }
+    OBJECTIF.k = k; const fv = 2 * Math.atan(Math.tan(22.5 * Math.PI / 180) / k) * 180 / Math.PI;
+    if (Math.abs(cam.fov - fv) > .01) { cam.fov = fv; cam.updateProjectionMatrix(); }
+    pos = t.clone().add(p.clone().sub(t).multiplyScalar(k)); }
+  cam.position.copy(pos); cam.lookAt(t); }
 
 export function box(w, h, d, m, x = 0, y = 0, z = 0, parent) { return boxC(w, h, d, m, x, y, z, parent); }
 function boxC(w, h, d, m, x = 0, y = 0, z = 0, parent) {
@@ -55,9 +71,9 @@ let stars; { const p = []; for (let i = 0; i < 700; i++) { const a = rnd() * Mat
 const NIGHT = new THREE.Color(0x0b1230), DAY = new THREE.Color(0x9fd0f0), DAWN = new THREE.Color(0xf5b98a);
 export function sky(k, dawn = false) {
   const c = NIGHT.clone().lerp(dawn ? DAWN : DAY, k); scene.background = c; scene.fog.color.copy(c);
-  hemi.intensity = lerp(.45, 1.2, k); hemi.color.set(0x8aa0ff).lerp(new THREE.Color(0xfff6ea), k);
-  sun.color.set(0xbfd0ff).lerp(new THREE.Color(dawn ? 0xffd4a0 : 0xfff2dc), k); sun.intensity = lerp(1.1, 2.6, k);
-  sun.position.set(lerp(-20, 25, k), lerp(30, 22, k), 15);
+  hemi.intensity = lerp(.45, .95, k); hemi.color.set(0x8aa0ff).lerp(new THREE.Color(0xfff6ea), k);
+  sun.color.set(0xbfd0ff).lerp(new THREE.Color(dawn ? 0xffc890 : 0xffdcb0), k); sun.intensity = lerp(1.1, 2.7, k);
+  sun.position.set(lerp(-20, 30, k), lerp(30, 15, k), 9);   // 01/01 look aura : soleil chaud, bas et de côté
   windows.forEach(m => m.emissiveIntensity = 1 - k); lamps.forEach(m => m.emissiveIntensity = 1.5 * (1 - k) + .1); stars.material.opacity = 1 - k; moon.visible = k < .6;
 }
 
@@ -84,6 +100,7 @@ export function house(x, z, fx = 0, fz = 0, o = {}) {
   for (const sx of [-w / 3, w / 3]) { const m = mat(0xffd27a, { emissive: 0xffb347, emissiveIntensity: 1 }); windows.push(m); box(.6, .6, .08, m, sx, h * .62, d / 2 + .03, g); }
   if (o.sign) { const t = texCanvas(256, 64, c => { c.fillStyle = '#3a2412'; c.fillRect(0, 0, 256, 64); c.fillStyle = '#ffe3a0'; c.font = '34px AB'; c.textAlign = 'center'; c.fillText(o.sign, 128, 45); }, false);
     const m = new THREE.Mesh(new THREE.PlaneGeometry(2, .5), new THREE.MeshStandardMaterial({ map: t })); m.position.set(0, h * .9 + .1, d / 2 + .06); g.add(m); }
+  HOUSES.push({ x, z, r: Math.max(w, d) * .75, g });
   return { g, h, w, d };
 }
 // arbre : tronc rond qui s'affine, branches, feuillage en boules à facettes (pas des cubes, Ali 10/12)
@@ -261,6 +278,7 @@ export function perso({ skin = '#c68a5a', shirt = 0x3a7bd5, pants = 0x2b2b3a, ha
   const p = { g, head, la: arm(-.72), ra: arm(.72), ll: leg(-.25), rl: leg(.25), id: rnd() * 10, emo: 'neutre' };
   if (articule) { const bu = new THREE.Group(); bu.position.y = 1.1; for (const o of [...g.children]) if (o !== p.ll && o !== p.rl) { o.position.y -= 1.1; bu.add(o); } g.add(bu); p.bu = bu; }   // buste qui se penche et tourne sur les hanches
   p.face = (open, shut) => { if (!stone) fm.map = getTex(p.emo, !!open, !!shut); };
+  PERSOS.push(p);
   return p;
 }
 // ---------- vêtements et coiffures (Ali 12/12 : « de vrais vêtements pour chacun ; même les cheveux c'est des carrés ») ----------
@@ -279,9 +297,12 @@ function tissu(c, motif, c2 = 0xffffff, rep = 1) {   // rep : répétition autou
       x.beginPath(); x.moveTo(i, y + 16); x.lineTo(i + 3, y + 13); x.lineTo(i + 6, y + 16); x.lineTo(i + 3, y + 19); x.fill(); } } }, false);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep > 1 ? 1.4 : 1); return _tissus[k] = new THREE.MeshStandardMaterial({ map: t, roughness: .85 });
 }
+// 01/01 : cheveux 0x111111 = aplat noir sans aucun relief (lu comme un « grand rectangle noir » sur une tête vue de dos ou de près).
+// Plancher de clarté (HSL l ≥ .09) et noir pur -> brun très foncé : le volume se voit, ça reste sombre (règle « pas trop brillant »).
+export function teinteCheveux(c) { const col = new THREE.Color(c), h = {}; col.getHSL(h); if (h.l < .09) col.setHSL(h.s < .08 ? .06 : h.h, Math.max(h.s, .22), .09); return col.getHex(); }
 // coiffures rondes posées sur la tête (cube de .9) : calotte + chignon, boucles, queue, nattes, ou foulard noué
 function coiffureRonde(head, c, hair, fc, f2) {   // refait le 14/12 (Ali : « tu fais mal les cheveux ») : coupe collée à la tête, plus de calotte en chapeau
-  const H = c === 'foulard' ? (f2 != null ? tissu(fc, 'wax', f2, 2) : lisse(fc)) : lisse(hair);
+  const H = c === 'foulard' ? (f2 != null ? tissu(fc, 'wax', f2, 2) : lisse(fc)) : lisse(teinteCheveux(hair));
   const s = (r, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 12), H); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; head.add(m); return m; };
   const rb = (w, h, d, r, x, y, z) => { const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 5, r), H); m.position.set(x, y, z); m.castShadow = true; head.add(m); return m; };
   if (c === 'foulard') { const cal = new THREE.Mesh(new THREE.SphereGeometry(.5, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), H); cal.scale.set(1.3, 1.05, 1.3); cal.position.y = .3; head.add(cal);
@@ -379,7 +400,8 @@ function signe() { ctx.save(); ctx.globalAlpha = .75; ctx.font = '44px AB'; ctx.
 // Étalonnage final (Ali 01/01, réanalyse apexloop3) : la réf est plus sombre (luminosité ~74/255 contre ~120 chez nous) et bien plus saturée (~160 contre ~85).
 // ETALONNAGE.f = filtre canvas appliqué à chaque image ; une scène peut le changer (ETALONNAGE.f = 'none').
 export const ETALONNAGE = { f: 'saturate(1.35) contrast(1.08) brightness(.92)' };
-let composer = null, bokeh = null;
+let composer = null, bokeh = null, look_aura = null;
+export const LOOK = { vignette: .42, grain: .035 };
 export async function cinema({ bloom = 1.1, seuil = .82, rayon = .5, flou = .006 } = {}) {
   const J = '/moteur/node_modules/three/examples/jsm/postprocessing/';
   const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { BokehPass }, { OutputPass }] = await Promise.all(
@@ -388,10 +410,23 @@ export async function cinema({ bloom = 1.1, seuil = .82, rayon = .5, flou = .006
   composer.addPass(new RenderPass(scene, cam));
   // Ali 01/01 : « moins brillant, des parties trop brillantes pour rien » -> halo divisé par ~2,5, seuil haut : seules les vraies lumières brillent
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), Math.min(bloom * .4, .35), Math.min(rayon, .5), Math.max(seuil, .92)));
-  if (flou) { bokeh = new BokehPass(scene, cam, { focus: 8, aperture: flou, maxblur: .012 }); composer.addPass(bokeh); }
+  if (flou) { _ouv = flou; bokeh = new BokehPass(scene, cam, { focus: 8, aperture: flou, maxblur: .016 }); composer.addPass(bokeh); }
   composer.addPass(new OutputPass());
+  // LOOK AURA (Ali 01/01) : coins sombres, ombres un peu froides / lumières chaudes, grain fin qui change à chaque image (fonction du temps)
+  const { ShaderPass } = await import(J + 'ShaderPass.js');
+  look_aura = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uV: { value: LOOK.vignette }, uG: { value: LOOK.grain } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float uT, uV, uG; varying vec2 vUv;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      void main(){ vec4 c = texture2D(tDiffuse, vUv); float l = dot(c.rgb, vec3(.299, .587, .114));
+        c.rgb += mix(vec3(-.012, .0, .018), vec3(.03, .012, -.02), smoothstep(.15, .75, l));
+        vec2 q = (vUv - .5) * vec2(1.0, 1.25); c.rgb *= 1.0 - uV * smoothstep(.28, .85, length(q) * 1.15);
+        c.rgb += (h(vUv * vec2(1080.0, 1920.0) + fract(uT * 7.13) * 91.0) - .5) * uG;
+        gl_FragColor = vec4(clamp(c.rgb, 0.0, 1.0), c.a); }` });
+  composer.addPass(look_aura);
 }
-export const focus = d => { if (bokeh) bokeh.uniforms.focus.value = d; };
+let _ouv = .006;
+export const focus = d => { if (bokeh) { bokeh.uniforms.focus.value = d * OBJECTIF.k; bokeh.uniforms.aperture.value = _ouv * OBJECTIF.k * OBJECTIF.k; } };
 
 export async function run({ mots, shot, fin = ['PARTIE 2', 'DEMAIN'], tail = 1.6, before, over, chunk = 3 }) {
   makeChunks(mots, chunk);
@@ -399,7 +434,7 @@ export async function run({ mots, shot, fin = ['PARTIE 2', 'DEMAIN'], tail = 1.6
   await document.fonts.load('86px AB'); await document.fonts.load('44px PS');
   if (before) await before();
   window.END = END;
-  window.frame = t => { shot(t); composer ? composer.render() : gl.render(scene, cam); ctx.filter = ETALONNAGE.f; ctx.drawImage(gl.domElement, 0, 0); ctx.filter = 'none'; if (window.PROPRE) return out.toDataURL('image/jpeg', .92);   // --propre : image sans texte (couvertures)
+  window.frame = t => { shot(t); ANIMS.forEach(f => f(t)); masquerFill(); if (look_aura) { look_aura.uniforms.uT.value = t; look_aura.uniforms.uV.value = LOOK.vignette; look_aura.uniforms.uG.value = LOOK.grain; } composer ? composer.render() : gl.render(scene, cam); ctx.filter = ETALONNAGE.f; ctx.drawImage(gl.domElement, 0, 0); ctx.filter = 'none'; if (window.PROPRE) return out.toDataURL('image/jpeg', .92);   // --propre : image sans texte (couvertures)
     subs(t); signe(); if (fin) endCard(t, END, ...fin); if (over) over(t, ctx); return out.toDataURL('image/jpeg', .92); };
   window.READY = true;
 }
@@ -506,6 +541,7 @@ export function immeuble(x, z, fx = 0, fz = 0, o = {}) {
   if (rnd() < .5) { const r = cyl(.35, .8, mat(0xdddddd), -w / 3, h + .6, -d / 5, g, 12); cyl(.36, .06, mat(0xaaaaaa), -w / 3, h + 1.02, -d / 5, g, 12); }   // réservoir d'eau
   if (rnd() < .5) { box(.6, .45, .4, mat(0xcfcfcf), w / 2 - .5, h + .37, 0, g); cyl(.15, .02, mat(0x555555), w / 2 - .5, h + .37, .21, g, 12).rotation.x = Math.PI / 2; }   // clim
   if (rnd() < .3) { const p = new THREE.Mesh(new THREE.SphereGeometry(.3, 12, 6, 0, Math.PI * 2, 0, Math.PI / 3), mat(0xeeeeee, { side: THREE.DoubleSide })); p.position.set(w / 4, h + .45, -d / 4); p.rotation.x = -1.1; g.add(p); }   // parabole
+  HOUSES.push({ x, z, r: Math.max(w, d) * .75, g });
   return { g, h, w, d };
 }
 // cylindre (axe Y par défaut) et barre ronde entre deux points : pour roues, tubes, poteaux (Ali 10/12 : « pas que des cubes »)
@@ -564,13 +600,14 @@ export function ville({ zones = [], R = 36, pas = 5.2, marge = 2.6, voitures = 8
   zones.forEach((o, zi) => { const n = Math.max(4, Math.round(o.r * 1.6));
     for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + zi, r2 = o.r + .6, x = o.x + Math.cos(a) * r2, z = o.z + Math.sin(a) * r2;
       if (zones.some(q => q !== o && Math.hypot(x - q.x, z - q.z) < q.r)) continue;
-      const k = rnd();
+      const k = rnd(), n0 = scene.children.length;
       if (k < .3) lamp(x, z);
       else if (k < .5) { cyl(.4, .45, mat(0x8a6a44), x, .22, z, null, 10); tree(x, z, .7); }
       else if (k < .65) { cyl(.25, .7, mat(0x2e7d32), x, .35, z, null, 12); cyl(.27, .06, mat(0x1b5e20), x, .72, z, null, 12); }      // poubelle
       else if (k < .8) { const bg = new THREE.Group(); bg.position.set(x, 0, z); bg.rotation.y = -a; scene.add(bg); for (let l = 0; l < 3; l++) box(1.4, .05, .12, mat(0x9a6a3a), 0, .45, -.14 + l * .14, bg);
         for (let l = 0; l < 2; l++) box(1.4, .1, .05, mat(0x9a6a3a), 0, .65 + l * .16, -.22, bg); for (const sx of [-.6, .6]) { box(.06, .45, .4, mat(0x333333), sx, .22, 0, bg); box(.06, .45, .05, mat(0x333333), sx, .62, -.22, bg); } }   // banc
       else if (nv < voitures) { voiture(x + Math.cos(a) * .8, z + Math.sin(a) * .8, -a + Math.PI / 2, CC[nv++ % CC.length]); }
+      if (scene.children.length > n0) { const gg = new THREE.Group(); scene.children.slice(n0).forEach(o => gg.add(o)); scene.add(gg); FILL.push({ g: gg, p: new THREE.Vector3(x, 1, z), r: .9 }); }   // masqué s'il gêne (01/01)
     } });
 }
 
@@ -590,4 +627,78 @@ export function chat(coul = 0xe67e22) {
   const courbe = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(-.12, .12, 0), new THREE.Vector3(-.14, .32, 0), new THREE.Vector3(-.05, .44, 0)]);
   const q = new THREE.Mesh(new THREE.TubeGeometry(courbe, 12, .035, 6), M); q.castShadow = true; queue.add(q);
   g.userData = { tete, queue }; return g;
+}
+
+// ---------- PLUS JAMAIS DE VIDE SUR LA MAP (Ali 01/01, fâché : « des trucs dont j'ai pas besoin de te parler ») ----------
+// remplir() garnit l'anneau r0..r1 autour de (x, z) : lampadaires, arbres en bac, bancs, poubelles, vélos, étals, voitures garées,
+// bornes, jardinières, caisses, chevalets, bouches d'incendie, et des passants qui bougent. Évite libres [{x,z,r}], les maisons et les autres objets.
+// À chaque image, masquerFill() cache ce qui gênerait : trop près de l'objectif, collé à un perso visible, ou entre la caméra et un perso / la cible de look().
+export function remplir({ x = 0, z = 0, r0 = 4, r1 = 13.6, n = 70, libres = [], passants = 10, saison = 'hiver', seed } = {}) {
+  const seed0 = seed_get(); setSeed(seed || 4242);   // son propre hasard, puis on rend celui de la scène (le reste du décor ne bouge pas)
+  const pris = [], C = [0xc0392b, 0x2980b9, 0xf1c40f, 0x27ae60, 0x8e44ad, 0xe67e22, 0x2c3e50, 0xecf0f1];
+  const ok = (px, pz, rr) => Math.hypot(px - x, pz - z) > r0 + rr && Math.hypot(px - x, pz - z) < r1 - rr * .3 && libres.every(o => Math.hypot(px - o.x, pz - o.z) > o.r + rr)
+    && HOUSES.every(h => Math.hypot(px - h.x, pz - h.z) > h.r + rr) && pris.every(q => Math.hypot(px - q.x, pz - q.z) > q.r + rr);
+  const prend = (fn, px, pz, rr, ry) => { const n0 = scene.children.length; fn(); const g = new THREE.Group(); scene.children.slice(n0).forEach(o => g.add(o));
+    g.position.set(px, 0, pz); g.rotation.y = ry; scene.add(g); FILL.push({ g, p: new THREE.Vector3(px, 1, pz), r: rr }); pris.push({ x: px, z: pz, r: rr }); };
+  const N = mat(0x2b2b2b, { metalness: .4, roughness: .5 }), B = mat(0x8a6a44);
+  const neigeSur = t => { if (saison !== 'hiver') return; t.children.filter(o => o.geometry && o.geometry.parameters && o.geometry.parameters.radius > .3 && o.position.y > 1.5).forEach(o => {
+    const r2 = o.geometry.parameters.radius * o.scale.x, s2 = sph(r2 * .75, mat(0xdfe4e9), o.position.x, o.position.y + r2 * .6, o.position.z, t, 1); s2.scale.y = .4; }); };
+  const types = [
+    [.9, .45, () => lamp(0, 0)],
+    [.8, 1.0, () => { cyl(.55, .5, mat(0x7a6a5a), 0, .25, 0, null, 12); neigeSur(tree(0, 0, .75)); }],
+    [.7, .9, () => { for (let l = 0; l < 3; l++) box(1.4, .05, .12, mat(0x9a6a3a), 0, .45, -.14 + l * .14); for (let l = 0; l < 2; l++) box(1.4, .1, .05, mat(0x9a6a3a), 0, .65 + l * .16, -.22); for (const sx of [-.6, .6]) { box(.06, .45, .4, mat(0x333333), sx, .22, 0); box(.06, .45, .05, mat(0x333333), sx, .62, -.22); } }],
+    [.6, .4, () => { cyl(.25, .7, mat(0x2e7d32), 0, .35, 0, null, 12); cyl(.27, .06, mat(0x1b5e20), 0, .72, 0, null, 12); }],
+    [.5, .9, () => { const v = velo(C[Math.floor(rnd() * C.length)]); v.rotation.x = .12; cyl(.04, .9, N, .9, .45, .25, null, 8); }],
+    [.45, 1.6, () => stall(0, 0, 0, C[Math.floor(rnd() * C.length)])],
+    [.35, 1.7, () => voiture(0, 0, Math.PI / 2, C[Math.floor(rnd() * C.length)])],
+    [.5, .8, () => { for (let i = 0; i < 3; i++) { cyl(.09, .7, N, -.6 + i * .6, .35, 0, null, 8); sph(.1, N, -.6 + i * .6, .72, 0, null, 0); } }],
+    [.5, .8, () => { box(1.4, .45, .45, mat(0x8a5a3a), 0, .22, 0); for (let i = 0; i < 5; i++) sph(.16, mat(saison === 'hiver' ? 0xdfe4e9 : [0xff6b9a, 0xffd23f, 0xb28dff][i % 3]), -.56 + i * .28, .5, 0, null, 0); }],
+    [.5, .6, () => { for (let i = 0; i < 3; i++) { const c = box(.55, .4, .45, B, (i % 2) * .15, .2 + i * .4, 0); c.rotation.y = i * .3; } }],
+    [.4, .5, () => { const a = box(.6, .9, .06, mat(0x2a2a2a), 0, .45, .12); a.rotation.x = -.25; const b2 = box(.6, .9, .06, mat(0x2a2a2a), 0, .45, -.12); b2.rotation.x = .25; box(.5, .3, .02, mat(0xf5e6c8), 0, .6, .17).rotation.x = -.25; }],
+    [.35, .35, () => { cyl(.14, .55, mat(0xc0392b), 0, .28, 0, null, 10); sph(.15, mat(0xc0392b), 0, .58, 0, null, 0); cyl(.06, .35, mat(0xc0392b), 0, .35, 0, null, 6).rotation.z = Math.PI / 2; }],
+  ];
+  const tot = types.reduce((a, t) => a + t[0], 0);
+  let mis = 0;
+  for (let essai = 0; essai < n * 12 && mis < n; essai++) {
+    const a = rnd() * 6.283, rr = r0 + Math.sqrt(rnd()) * (r1 - r0), px = x + Math.cos(a) * rr, pz = z + Math.sin(a) * rr;
+    let k = rnd() * tot, ti = 0; while (ti < types.length - 1 && k > types[ti][0]) k -= types[ti++][0];
+    const [, rad, fn] = types[ti]; if (!ok(px, pz, rad)) continue;
+    prend(fn, px, pz, rad, Math.atan2(x - px, z - pz) + (rnd() - .5) * .3); mis++; }
+  // passants, qui bougent (respiration, poids, tête, bras qui parlent, clignements)
+  const SK = ['#5a3520', '#8d5a3b', '#6b4226', '#c68a5a', '#3f2516'], CO = ['frise', 'nattes', 'court', 'chignon', 'queue'];
+  for (let i = 0, essai = 0; i < passants && essai < 400; essai++) {
+    const a = rnd() * 6.283, rr = r0 + .8 + rnd() * (r1 - r0 - 1.2), px = x + Math.cos(a) * rr, pz = z + Math.sin(a) * rr; if (!ok(px, pz, .6)) continue;
+    const p = perso({ skin: SK[i % SK.length], shirt: C[Math.floor(rnd() * C.length)], pants: [0x2a2a40, 0x3d2a1a, 0x222222][i % 3], coiffure: CO[i % CO.length], hair: 0x111111,
+      ronde: true, articule: true, bonnet: saison === 'hiver' && i % 2 ? C[(i + 3) % C.length] : undefined });
+    PERSOS.splice(PERSOS.indexOf(p), 1); p.g.position.set(px, 0, pz); p.g.rotation.y = Math.atan2(x - px, z - pz) + (i % 2 ? 1.2 : -1.2); const ph = rnd() * 6;
+    FILL.push({ g: p.g, p: new THREE.Vector3(px, 1, pz), r: 1 }); pris.push({ x: px, z: pz, r: .6 });
+    ANIMS.push(t => { if (!p.g.visible) return; const u = t + ph; p.bu.rotation.set(Math.sin(u * 1.3) * .04, Math.sin(u * .5) * .15, Math.sin(u * .9) * .03); p.head.rotation.y = Math.sin(u * .7) * .35;
+      p.ra.rotation.x = -.35 - Math.max(0, Math.sin(u * 2.1)) * .5; p.ra.e.rotation.x = -.6; p.la.rotation.x = Math.sin(u * .8) * .08; p.face(true, (u % 3.6) < .12); });
+    i++; }
+  setSeed(seed0);
+}
+const _ndc = new THREE.Vector3(), _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _dir = new THREE.Vector3();
+export function masquerFill() {
+  if (!FILL.length) return; cam.updateMatrixWorld(); const cp = cam.position;
+  const vis = o => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; };
+  const cibles = [...PERSOS.map(p => p.g), ...IMPORTANTS].filter(vis).map(g => g.getWorldPosition(new THREE.Vector3()).setY(1.2)); cibles.push(_visee.clone());
+  for (const f of FILL) { _v1.copy(f.p).sub(cp); let cache = _v1.length() < 3.2 + f.r;
+    for (const q of cibles) { if (cache) break;
+      if (Math.hypot(f.p.x - q.x, f.p.z - q.z) < .9 + f.r) { cache = true; break; }
+      _v2.copy(q).sub(cp); const L = _v2.length(), k = _v1.dot(_v2) / L; if (k > 0 && k < L + .5) { _dir.copy(_v2).multiplyScalar(k / L); if (_dir.sub(_v1).length() < f.r + .7) cache = true; } }
+    // avant-plan : rien au milieu de l'image devant le sujet (seulement sur les bords, pour la profondeur)
+    if (!cache) { const dT = cp.distanceTo(_visee); if (_v1.length() < dT * .9) { if (!f.box) { f.g.updateMatrixWorld(true); f.box = new THREE.Box3().setFromObject(f.g); }   // les 8 coins de la boîte de l'objet
+        const bx = f.box; for (let c = 0; c < 8 && !cache; c++) { _ndc.set(c & 1 ? bx.max.x : bx.min.x, c & 2 ? bx.max.y : bx.min.y, c & 4 ? bx.max.z : bx.min.z).project(cam);
+          if (_ndc.z < 1 && Math.abs(_ndc.x) < .72 && Math.abs(_ndc.y) < 1.1) cache = true; } } }
+    f.g.visible = !cache; }
+  if (window.DBGFILL) window.DBG = FILL.filter(f => f.g.visible).map(f => [+f.p.x.toFixed(1), +f.p.z.toFixed(1), +f.p.distanceTo(cp).toFixed(1), f.r]).sort((a, b) => a[2] - b[2]).slice(0, 6).concat([[cp.x, cp.y, cp.z].map(v => +v.toFixed(1))]);
+}
+
+// dalles : texture de pavés pour une place (jamais un aplat vide). base = couleur, n = dalles par côté
+export function dalles(base = 0xb9b2a6, n = 8, rep = 4) {
+  const R = base >> 16 & 255, G = base >> 8 & 255, B = base & 255;
+  const t = texCanvas(256, 256, g => { const s = 256 / n; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const k = .88 + rnd() * .2, o = (j % 2) * s / 2;
+    g.fillStyle = `rgb(${Math.min(255, R * k) | 0},${Math.min(255, G * k) | 0},${Math.min(255, B * k) | 0})`; g.fillRect(i * s + o, j * s, s - 3, s - 3); g.fillRect(i * s + o - 256, j * s, s - 3, s - 3); }
+    g.fillStyle = 'rgba(0,0,0,.0)'; }, false);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); return t;
 }

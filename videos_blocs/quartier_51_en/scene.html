@@ -6,7 +6,7 @@
 // « En janvier, tout le monde jette son sapin… sauf moi » (n°51). Même fichier pour FR et EN (langue lue dans mots.json).
 // Décor neuf : la place sous la neige, puis les saisons (pluie, printemps, été) et la nuit de décembre avec les guirlandes.
 import { THREE, scene, cam, camLight, look, box, cyl, sph, mat, sky, perso, ali, alive, run, cinema, focus, ss, clamp01, lerp, V, setSeed, rnd,
-  ground, house, ville, sky_clouds, cloudsAt, noiseTex, texCanvas, walk, ENSEIGNES } from '/moteur/blocs.js';
+  ground, house, ville, remplir, IMPORTANTS, dalles, sky_clouds, cloudsAt, noiseTex, texCanvas, walk, ENSEIGNES } from '/moteur/blocs.js';
 import { styler } from '/moteur/style.js';
 import { glowMat, particules } from '/moteur/vfx.js';
 setSeed(5121);
@@ -22,13 +22,14 @@ const G = (x = 0, y = 0, z = 0, p) => { const g = new THREE.Group(); g.position.
 // ================= décor =================
 const sol = ground([], 0xffffff); const TX = { neige: noiseTex(0xcdd4db, 8), printemps: noiseTex(0x6fa84a, 14), ete: noiseTex(0x86b84e, 14) };
 const setSol = k => { if (sol.material.map !== TX[k]) { sol.material.map = TX[k]; sol.material.needsUpdate = true; } }; setSol('neige');
-const place = cyl(3.2, .06, mat(0xb9b2a6), 0, .03, 0, null, 32); const placeNeige = cyl(3.22, .07, mat(0xd8dee4), 0, .035, 0, null, 32);
+const place = cyl(3.2, .06, mat(0xb9b2a6), 0, .03, 0, null, 32); place.material.color.set(0xffffff); place.material.map = dalles(0xb9b2a6, 10, 3); place.material.needsUpdate = true; const placeNeige = cyl(3.22, .07, mat(0xd8dee4), 0, .035, 0, null, 32);
 house(-6, -9, -6, 0, { sign: T('CHEZ TONTON', 'UNCLE HOUSE'), color: 0x7fb3d5, w: 5, h: 4.6 });
 house(3, -9, 3, 0, { sign: T('BOULANGERIE', 'BAKERY'), color: 0xe0b26a, w: 5 });
 house(9, 6, 0, 6, { sign: T('CHEZ MAMIE AWA', 'GRANDMA AWA'), color: 0xe84a8a, w: 4.5 });
 house(-9, 5, 0, 5, { color: 0xf0e6d2, w: 4.5 });
 const balcon = G(-6, 3.2, -6.2); box(2.4, .15, 1.2, mat(0x8d6e4b), 0, 0, 0, balcon); box(2.4, .6, .08, mat(0x5d4037), 0, .35, .58, balcon); box(1.2, 1.6, .05, mat(0x2c3e50), 0, .9, -.58, balcon);
-ville({ zones: [{ x: 0, z: 0, r: 14 }], R: 38, voitures: 0 }); sky_clouds(8);
+ville({ zones: [{ x: 0, z: 0, r: 14 }], R: 38, voitures: 0 });
+remplir({ r0: 4.2, r1: 13.6, n: 75, passants: 10, saison: 'neutre', libres: [...Array.from({ length: 12 }, (_, i) => ({ x: -10 + i * 2, z: -5, r: 1.3 })), { x: 1.2, z: 1.1, r: 1.5 }] });   // Ali 01/01 : plus jamais de vide sur la map sky_clouds(8);
 // fleurs du printemps
 const fleurs = G(); for (let i = 0; i < 90; i++) { const a = rnd() * 6.28, r = 3.6 + rnd() * 9; const f = sph(.09, mat([0xff6b9a, 0xffd23f, 0xffffff, 0xb28dff][i % 4]), Math.cos(a) * r, .12, Math.sin(a) * r, fleurs, 0); cyl(.015, .12, mat(0x2f6b2a), f.position.x, .05, f.position.z, fleurs, 4); }
 
@@ -80,6 +81,7 @@ const bouffees = particules(80, { couleur: 0xffffff, taille: .14, opacite: .8, a
 const etincelles = particules(120, { couleur: 0xffe08a, taille: .12 }, (i, t, v, s) => { const a = s[0] * 6.28 + t * .8, r = 1.5 + s[1] * 3; v.set(Math.cos(a) * r, .5 + ((t * .3 + s[2]) % 1) * 5, 1 + Math.sin(a) * r); });
 const choc = particules(50, { couleur: 0xffffff, taille: .12, additif: false }, (i, t, v, s) => { const q = clamp01(choc.q || 0); v.set(-3.6 + (s[0] - .5) * 3 * q, 3 + (s[1] - .2) * 1.5 * q - q * q * 2.5, -1.4 + (s[2] - .5) * 3 * q); });
 
+IMPORTANTS.push(spO.g, spC.g, spM.g, spH.g);
 await cinema({ bloom: .6, seuil: .8, rayon: .8, flou: .008 });
 
 // ================= gestes =================

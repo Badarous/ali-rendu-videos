@@ -2,7 +2,7 @@
 // styler(p, opts) habille un perso déjà créé par perso()/ali() : coiffure anime, tenue détaillée, yeux anime, accessoires.
 // cheveux : 'pointes' (blond piquant), 'meches' (tignasse en mèches), 'longs' (longs + frange), 'carre', 'herisse', 'iroquois'
 // tenue : 'uniforme' (veste, col, boutons, épaulettes, ceinture), 'cape', 'robe', 'gilet' ; yeux : couleur d'iris (anime)
-import { THREE, texCanvas } from '/moteur/blocs.js';
+import { THREE, texCanvas, teinteCheveux } from '/moteur/blocs.js';
 
 const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .75, ...o });
 const add = (par, geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = true; par.add(o); return o; };
@@ -10,7 +10,10 @@ const pic = (par, m, x, y, z, l, r, rx, rz) => add(par, new THREE.ConeGeometry(r
 const bx = (par, m, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) => add(par, new THREE.BoxGeometry(w, h, d), m, x, y, z, rx, ry, rz);
 
 function cheveux(head, sorte, c) {
-  const H = M(c), g = new THREE.Group(); head.add(g);
+  // mèches dessinées + plancher de clarté (01/01 : les cheveux noirs en aplat faisaient un « rectangle noir »)
+  const hex = '#' + new THREE.Color(teinteCheveux(c)).getHexString(); let sd = 7; const rr = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  const tex = texCanvas(64, 64, g2 => { g2.fillStyle = hex; g2.fillRect(0, 0, 64, 64); for (let i = 0; i < 46; i++) { g2.fillStyle = i % 3 ? 'rgba(0,0,0,.35)' : 'rgba(255,255,255,.05)'; g2.fillRect(rr() * 64, 0, 1 + rr() * 2, 64); } }, false);
+  const H = M(0xffffff, { map: tex }), g = new THREE.Group(); head.add(g);
   // casque de base qui couvre le crâne (cache la coiffure d'origine)
   bx(g, H, 1, .26, 1, 0, .5, -.02);
   if (sorte === 'pointes') {   // style Damien : mèches piquantes balayées vers l'arrière et sur le côté

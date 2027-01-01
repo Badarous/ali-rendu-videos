@@ -10,6 +10,11 @@ const grainTex = texCanvas(32, 32, g => { const d = g.createRadialGradient(16, 1
 export function particules(n, { couleur = 0xffffff, taille = .2, additif = true, opacite = 1 } = {}, place) {
   const pos = new Float32Array(n * 3), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const m = new THREE.PointsMaterial({ color: couleur, size: taille, map: grainTex, transparent: true, opacity: opacite, depthWrite: false, blending: additif ? THREE.AdditiveBlending : THREE.NormalBlending });
+  // 01/01 : un grain à moins de 0,9 de l'objectif (ou derrière) devenait un énorme carré, rendu NOIR par le Chrome logiciel de GitHub
+  // (« grand rectangle noir » 1-3 images, surtout après un changement de plan). Filtré dans le shader avec la vraie caméra de l'image,
+  // quelle que soit la direction du plan ; taille plafonnée à 48 px.
+  m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <logdepthbuf_vertex>',
+    'if ( mvPosition.z > -0.9 ) { gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); gl_PointSize = 0.0; }\n  gl_PointSize = min( gl_PointSize, 48.0 );\n#include <logdepthbuf_vertex>'); };
   const p = new THREE.Points(g, m); p.frustumCulled = false; scene.add(p);
   const v = new THREE.Vector3(), seeds = Array.from({ length: n }, () => [r(), r(), r(), r()]);
   return { obj: p, mat: m, at(t) { for (let i = 0; i < n; i++) { if (place(i, t, v, seeds[i]) === false) v.set(0, -999, 0); pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z; } g.attributes.position.needsUpdate = true; } };
